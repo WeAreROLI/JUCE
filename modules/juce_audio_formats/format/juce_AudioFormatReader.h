@@ -333,7 +333,7 @@ protected:
                 if (destChannels[i] != nullptr)
                     zeromem (destChannels[i] + startOffsetInDestBuffer, (size_t) numSamples * sizeof (int));
 
-            numSamples = (int) samplesAvailable;
+            numSamples = (int) jmax ((int64) 0, samplesAvailable);
         }
     }
 
