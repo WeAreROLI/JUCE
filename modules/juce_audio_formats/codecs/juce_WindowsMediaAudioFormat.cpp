@@ -187,15 +187,20 @@ public:
                                            startSampleInFile, numSamples, lengthInSamples);
 
         const auto stride = (int) (numChannels * sizeof (int16));
+        auto hasSought = false;
 
         while (numSamples > 0)
         {
             if (! bufferedRange.contains (startSampleInFile))
             {
-                const bool hasJumped = (startSampleInFile != bufferedRange.getEnd());
+                // Only one seek is made in each call, so that the blocks after it can be read in sequence
+                const bool hasJumped = ! hasSought && (startSampleInFile != bufferedRange.getEnd());
 
                 if (hasJumped)
+                {
+                    hasSought = true;
                     wmSyncReader->SetRange ((QWORD) (startSampleInFile * 10000000 / (int64) sampleRate), 0);
+                }
 
                 ComSmartPtr<INSSBuffer> sampleBuffer;
                 QWORD sampleTime, duration;
@@ -236,6 +241,24 @@ public:
                     return false;
                 }
             }
+
+            // After a seek, the decoder may resume from a block that doesn't hold the requested position
+            if (startSampleInFile < bufferedRange.getStart())
+            {
+                const auto numToClear = (int) jmin ((int64) numSamples, bufferedRange.getStart() - startSampleInFile);
+
+                for (int i = 0; i < numDestChannels; ++i)
+                    if (int* const targetChan = destSamples[i])
+                        zeromem (targetChan + startOffsetInDestBuffer, (size_t) numToClear * sizeof (int));
+
+                startSampleInFile += numToClear;
+                startOffsetInDestBuffer += numToClear;
+                numSamples -= numToClear;
+                continue;
+            }
+
+            if (bufferedRange.getEnd() <= startSampleInFile)
+                continue;
 
             auto offsetInBuffer = (int) (startSampleInFile - bufferedRange.getStart());
             auto* rawData = static_cast<const int16*> (addBytesToPointer (buffer.getData(), offsetInBuffer * stride));
@@ -1117,6 +1140,29 @@ public:
                                               [] (auto x) { return exactlyEqual (x, 0.0f); });
 
             expect (cleared, "The buffer channel without a corresponding input should be cleared");
+        }
+
+        beginTest ("A read from a position before the decoder's first block is silent");
+        {
+            auto seekingStream = std::make_unique<MemoryInputStream> (testWmaFullscaleSineWith100BasePeriodAnd12000Samples,
+                                                                      std::size (testWmaFullscaleSineWith100BasePeriodAnd12000Samples),
+                                                                      false);
+            WindowsMediaCodec::WMAudioReader seekingReader (seekingStream.release());
+
+            // The first block of this stream is stamped 45 ms after the start of the stream. The
+            // checks leave a margin on either side of that position.
+            constexpr auto firstBlockStart = 45 * 44100 / 1000;
+            constexpr auto readStart = firstBlockStart / 2;
+            constexpr auto margin = firstBlockStart / 4;
+
+            AudioBuffer<float> buffer { 2, 2 * firstBlockStart };
+            expect (seekingReader.read (&buffer, 0, buffer.getNumSamples(), readStart, true, true));
+
+            const auto numSamplesBeforeFirstBlock = firstBlockStart - readStart;
+            const auto firstSampleWithSignal = numSamplesBeforeFirstBlock + margin;
+
+            expectEquals (buffer.getMagnitude (0, numSamplesBeforeFirstBlock - margin), 0.0f);
+            expectGreaterThan (buffer.getMagnitude (firstSampleWithSignal, buffer.getNumSamples() - firstSampleWithSignal), 0.5f);
         }
     }
 };
