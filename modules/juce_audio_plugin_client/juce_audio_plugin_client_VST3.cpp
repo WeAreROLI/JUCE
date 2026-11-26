@@ -1147,9 +1147,14 @@ public:
                 AudioProcessor::TrackProperties trackProperties;
 
                 {
-                    Vst::String128 channelName;
+                    Vst::String128 channelName{};
+
                     if (list->getString (Vst::ChannelContext::kChannelNameKey, channelName, sizeof (channelName)) == kResultTrue)
+                    {
+                        // Hosts may truncate a long name to fill the buffer, leaving no terminator
+                        channelName[std::size (channelName) - 1] = 0;
                         trackProperties.name = std::make_optional (toString (channelName));
+                    }
                 }
 
                 {

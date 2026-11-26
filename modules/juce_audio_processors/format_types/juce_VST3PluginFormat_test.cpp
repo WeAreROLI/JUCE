@@ -668,6 +668,42 @@ public:
             expect (queue.getPointCount() == 0);
             expect (storage.size() == 1);
         }
+
+        beginTest ("TrackPropertiesAttributeList::getString truncates the track name to fit the client's buffer");
+        {
+            using TChar = Steinberg::Vst::TChar;
+
+            constexpr size_t capacity = 8;
+            constexpr TChar guard = 0xffff;
+
+            const std::optional<String> trackNames[] { std::nullopt, "", "short", "exactly", "much longer than the buffer" };
+
+            for (const auto& trackName : trackNames)
+            {
+                AudioProcessor::TrackProperties properties;
+                properties.name = trackName;
+
+                const VSTComSmartPtr list { new VST3PluginInstanceHeadless::TrackPropertiesAttributeList (properties),
+                                            IncrementRef::yes };
+
+                std::array<TChar, 64> buffer;
+                buffer.fill (guard);
+
+                expect (list->getString (Steinberg::Vst::ChannelContext::kChannelNameKey,
+                                         buffer.data(),
+                                         (Steinberg::uint32) (capacity * sizeof (TChar))) == Steinberg::kResultTrue);
+
+                expect (std::all_of (buffer.begin() + capacity, buffer.end(), [&] (auto c) { return c == guard; }));
+                expectEquals (toString (buffer.data()), trackName.value_or (String{}).substring (0, (int) capacity - 1));
+
+                buffer.fill (guard);
+                const auto* key = Steinberg::Vst::ChannelContext::kChannelNameKey;
+
+                expect (list->getString (key, buffer.data(), (Steinberg::uint32) sizeof (TChar) - 1) == Steinberg::kResultFalse);
+                expect (list->getString (key, nullptr, (Steinberg::uint32) (capacity * sizeof (TChar))) == Steinberg::kResultFalse);
+                expect (std::all_of (buffer.begin(), buffer.end(), [&] (auto c) { return c == guard; }));
+            }
+        }
     }
 
 private:

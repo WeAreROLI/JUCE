@@ -2675,11 +2675,13 @@ public:
         {
             if (! std::strcmp (id, Vst::ChannelContext::kChannelNameKey))
             {
+                if (string == nullptr || size < sizeof (Vst::TChar))
+                    return kResultFalse;
+
+                string[0] = 0;
+
                 if (props.name.has_value())
-                {
-                    Steinberg::String str (props.name->toRawUTF8());
-                    str.copyTo (string, 0, (Steinberg::int32) jmin (size, (Steinberg::uint32) std::numeric_limits<Steinberg::int32>::max()));
-                }
+                    props.name->copyToUTF16 (reinterpret_cast<CharPointer_UTF16::CharType*> (string), size);
 
                 return kResultTrue;
             }
