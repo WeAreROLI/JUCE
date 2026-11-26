@@ -5661,7 +5661,6 @@
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\flac\Flac Licence.txt"/>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\flac\JUCE_UPSTREAM.txt"/>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\ogg\JUCE_UPSTREAM.txt"/>
-    <None Include="..\..\..\..\modules\juce_audio_formats\codecs\oggvorbis\JUCE_UPSTREAM.txt"/>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\opus\libopusenc\JUCE_UPSTREAM.txt"/>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\opus\opus\JUCE_UPSTREAM.txt"/>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\opus\opus\LICENSE_PLEASE_READ.txt"/>

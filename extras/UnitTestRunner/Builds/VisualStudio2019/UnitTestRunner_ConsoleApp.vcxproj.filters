@@ -131,9 +131,6 @@
     <Filter Include="JUCE Modules\juce_audio_formats\codecs\ogg">
       <UniqueIdentifier>{97190DA2-8D35-E569-79A1-232B8543571A}</UniqueIdentifier>
     </Filter>
-    <Filter Include="JUCE Modules\juce_audio_formats\codecs\oggvorbis">
-      <UniqueIdentifier>{E684D858-09E8-0251-8E86-5657129641E1}</UniqueIdentifier>
-    </Filter>
     <Filter Include="JUCE Modules\juce_audio_formats\codecs\opus\libopusenc\include">
       <UniqueIdentifier>{7274E0C6-C9A8-FDD6-3495-489860445A11}</UniqueIdentifier>
     </Filter>
@@ -10414,9 +10411,6 @@
     </None>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\ogg\JUCE_UPSTREAM.txt">
       <Filter>JUCE Modules\juce_audio_formats\codecs\ogg</Filter>
-    </None>
-    <None Include="..\..\..\..\modules\juce_audio_formats\codecs\oggvorbis\JUCE_UPSTREAM.txt">
-      <Filter>JUCE Modules\juce_audio_formats\codecs\oggvorbis</Filter>
     </None>
     <None Include="..\..\..\..\modules\juce_audio_formats\codecs\opus\libopusenc\JUCE_UPSTREAM.txt">
       <Filter>JUCE Modules\juce_audio_formats\codecs\opus\libopusenc</Filter>
