@@ -2968,12 +2968,19 @@ public:
                              sizeof (uint64));
 
                 privateDataSize = ByteOrder::swapIfBigEndian (privateDataSize);
-                size -= privateDataSize + jucePrivDataIdentifierSize + sizeof (uint64);
 
-                if (privateDataSize > 0)
-                    setJucePrivateStateInformation (buffer + size, static_cast<int> (privateDataSize));
+                // The private data is preceded by a zero int64, and followed by its size and the identifier
+                const auto framingSize = jucePrivDataIdentifierSize + 2 * sizeof (uint64);
 
-                size -= sizeof (uint64);
+                if (framingSize <= size && privateDataSize <= size - framingSize)
+                {
+                    size -= privateDataSize + jucePrivDataIdentifierSize + sizeof (uint64);
+
+                    if (privateDataSize > 0)
+                        setJucePrivateStateInformation (buffer + size, static_cast<int> (privateDataSize));
+
+                    size -= sizeof (uint64);
+                }
             }
         }
 
