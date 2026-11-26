@@ -1200,9 +1200,6 @@
     <ClCompile Include="..\..\..\..\modules\juce_audio_formats\codecs\vorbis\lib\mdct.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\modules\juce_audio_formats\codecs\vorbis\lib\misc.c">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\modules\juce_audio_formats\codecs\vorbis\lib\psy.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
@@ -1300,6 +1297,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="..\..\..\..\modules\juce_audio_formats\juce_audio_formats_opusfile.c">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\modules\juce_audio_formats\juce_audio_formats_vorbis.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="..\..\..\..\modules\juce_audio_processors\format\juce_AudioPluginFormatManagerHelpers.cpp">
@@ -4029,6 +4029,7 @@
     <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_formats_ogg.c"/>
     <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_formats_opus.c"/>
     <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_formats_opusfile.c"/>
+    <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_formats_vorbis.c"/>
     <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_processors.cpp">
       <AdditionalOptions> /bigobj %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>

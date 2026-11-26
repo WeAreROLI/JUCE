@@ -2080,9 +2080,6 @@
     <ClCompile Include="..\..\..\..\modules\juce_audio_formats\codecs\vorbis\lib\mdct.c">
       <Filter>JUCE Modules\juce_audio_formats\codecs\vorbis\lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\modules\juce_audio_formats\codecs\vorbis\lib\misc.c">
-      <Filter>JUCE Modules\juce_audio_formats\codecs\vorbis\lib</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\modules\juce_audio_formats\codecs\vorbis\lib\psy.c">
       <Filter>JUCE Modules\juce_audio_formats\codecs\vorbis\lib</Filter>
     </ClCompile>
@@ -2183,6 +2180,9 @@
       <Filter>JUCE Modules\juce_audio_formats</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\modules\juce_audio_formats\juce_audio_formats_opusfile.c">
+      <Filter>JUCE Modules\juce_audio_formats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\modules\juce_audio_formats\juce_audio_formats_vorbis.c">
       <Filter>JUCE Modules\juce_audio_formats</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\modules\juce_audio_processors\format\juce_AudioPluginFormatManagerHelpers.cpp">
@@ -5429,6 +5429,9 @@
       <Filter>JUCE Library Code</Filter>
     </ClCompile>
     <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_formats_opusfile.c">
+      <Filter>JUCE Library Code</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_formats_vorbis.c">
       <Filter>JUCE Library Code</Filter>
     </ClCompile>
     <ClCompile Include="..\..\JuceLibraryCode\include_juce_audio_processors.cpp">
