@@ -166,7 +166,7 @@ public:
         return true;
     }
 
-    void useSamples (const FLAC__int32* const buffer[], int numSamples)
+    void useSamples (const FLAC__int32* const buffer[], int numChannelsInFrame, int numSamples)
     {
         if (scanningForLength)
         {
@@ -182,7 +182,7 @@ public:
             for (int i = 0; i < (int) numChannels; ++i)
             {
                 // A frame may hold fewer channels than the stream header declares
-                if (auto* src = buffer[i])
+                if (auto* src = i < numChannelsInFrame ? buffer[i] : nullptr)
                 {
                     auto* dest = reinterpret_cast<int*> (reservoir.getWritePointer (i));
 
@@ -234,7 +234,7 @@ public:
                                                           const FLAC__int32* const buffer[],
                                                           void* client_data)
     {
-        static_cast<FlacReader*> (client_data)->useSamples (buffer, (int) frame->header.blocksize);
+        static_cast<FlacReader*> (client_data)->useSamples (buffer, (int) frame->header.channels, (int) frame->header.blocksize);
         return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
     }
 
@@ -489,6 +489,12 @@ struct FlacAudioFormatTests final : public UnitTest
         testCase ("Channels that the stream header declares but the frames lack are silent", [&]
         {
             expectChannelsMissingFromFramesAreSilent (0);
+        });
+
+        testCase ("Channels that the frames lack are silent after a seek", [&]
+        {
+            // A read that starts inside a frame makes the decoder seek
+            expectChannelsMissingFromFramesAreSilent (1000);
         });
     }
 
