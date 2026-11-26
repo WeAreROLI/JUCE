@@ -3021,17 +3021,23 @@ public:
             MemoryBlock block (static_cast<size_t> (size));
 
             // turns out that Cubase 9 might give you the incorrect stream size :-(
-            Steinberg::int32 bytesRead = 1;
-            int len;
+            size_t len = 0;
 
-            for (len = 0; bytesRead > 0 && len < static_cast<int> (block.getSize()); len += bytesRead)
-                if (state->read (block.getData(), static_cast<int32> (block.getSize()), &bytesRead) != kResultOk)
+            while (len < block.getSize())
+            {
+                const auto remaining = (Steinberg::int32) (block.getSize() - len);
+                Steinberg::int32 bytesRead = 0;
+
+                if (state->read (addBytesToPointer (block.getData(), len), remaining, &bytesRead) != kResultOk || bytesRead <= 0)
                     break;
+
+                len += (size_t) jmin (bytesRead, remaining);
+            }
 
             if (len == 0)
                 return false;
 
-            block.setSize (static_cast<size_t> (len));
+            block.setSize (len);
 
             // Adobe Audition CS6 hack to avoid trying to use corrupted streams:
             if (detail::PluginUtilities::getHostType().isAdobeAudition())
