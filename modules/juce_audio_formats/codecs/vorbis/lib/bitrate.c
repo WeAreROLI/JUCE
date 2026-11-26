@@ -26,7 +26,7 @@
 
 /* compute bitrate tracking setup  */
 void vorbis_bitrate_init(vorbis_info *vi,bitrate_manager_state *bm){
-  codec_setup_info *ci=(codec_setup_info *)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   bitrate_manager_info *bi=&ci->bi;
 
   memset(bm,0,sizeof(*bm));
@@ -38,16 +38,16 @@ void vorbis_bitrate_init(vorbis_info *vi,bitrate_manager_state *bm){
     bm->short_per_long=ci->blocksizes[1]/ci->blocksizes[0];
     bm->managed=1;
 
-    bm->avg_bitsper= (int) rint(1.*bi->avg_rate*halfsamples/ratesamples);
-    bm->min_bitsper= (int) rint(1.*bi->min_rate*halfsamples/ratesamples);
-    bm->max_bitsper= (int) rint(1.*bi->max_rate*halfsamples/ratesamples);
+    bm->avg_bitsper= rint(1.*bi->avg_rate*halfsamples/ratesamples);
+    bm->min_bitsper= rint(1.*bi->min_rate*halfsamples/ratesamples);
+    bm->max_bitsper= rint(1.*bi->max_rate*halfsamples/ratesamples);
 
     bm->avgfloat=PACKETBLOBS/2;
 
     /* not a necessary fix, but one that leads to a more balanced
        typical initialization */
     {
-      long desired_fill = (long) (bi->reservoir_bits*bi->reservoir_bias);
+      long desired_fill=bi->reservoir_bits*bi->reservoir_bias;
       bm->minmax_reservoir=desired_fill;
       bm->avg_reservoir=desired_fill;
     }
@@ -62,7 +62,7 @@ void vorbis_bitrate_clear(bitrate_manager_state *bm){
 
 int vorbis_bitrate_managed(vorbis_block *vb){
   vorbis_dsp_state      *vd=vb->vd;
-  private_state         *b=(private_state*)vd->backend_state;
+  private_state         *b=vd->backend_state;
   bitrate_manager_state *bm=&b->bms;
 
   if(bm && bm->managed)return(1);
@@ -71,20 +71,20 @@ int vorbis_bitrate_managed(vorbis_block *vb){
 
 /* finish taking in the block we just processed */
 int vorbis_bitrate_addblock(vorbis_block *vb){
-  vorbis_block_internal *vbi=(vorbis_block_internal*)vb->internal;
+  vorbis_block_internal *vbi=vb->internal;
   vorbis_dsp_state      *vd=vb->vd;
-  private_state         *b=(private_state*)vd->backend_state;
+  private_state         *b=vd->backend_state;
   bitrate_manager_state *bm=&b->bms;
   vorbis_info           *vi=vd->vi;
-  codec_setup_info      *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info      *ci=vi->codec_setup;
   bitrate_manager_info  *bi=&ci->bi;
 
-  int  choice = (int) rint(bm->avgfloat);
+  int  choice=rint(bm->avgfloat);
   long this_bits=oggpack_bytes(vbi->packetblob[choice])*8;
   long min_target_bits=(vb->W?bm->min_bitsper*bm->short_per_long:bm->min_bitsper);
   long max_target_bits=(vb->W?bm->max_bitsper*bm->short_per_long:bm->max_bitsper);
   int  samples=ci->blocksizes[vb->W]>>1;
-  long desired_fill = (long) (bi->reservoir_bits*bi->reservoir_bias);
+  long desired_fill=bi->reservoir_bits*bi->reservoir_bias;
   if(!bm->managed){
     /* not a bitrate managed stream, but for API simplicity, we'll
        buffer the packet to keep the code path clean */
@@ -131,7 +131,7 @@ int vorbis_bitrate_addblock(vorbis_block *vb){
     slew=rint(choice-bm->avgfloat)/samples*vi->rate;
     if(slew<-slewlimit)slew=-slewlimit;
     if(slew>slewlimit)slew=slewlimit;
-    choice = (int) rint(bm->avgfloat+= slew/vi->rate*samples);
+    choice=rint(bm->avgfloat+= slew/vi->rate*samples);
     this_bits=oggpack_bytes(vbi->packetblob[choice])*8;
   }
 
@@ -227,14 +227,14 @@ int vorbis_bitrate_addblock(vorbis_block *vb){
 }
 
 int vorbis_bitrate_flushpacket(vorbis_dsp_state *vd,ogg_packet *op){
-  private_state         *b=(private_state*)vd->backend_state;
+  private_state         *b=vd->backend_state;
   bitrate_manager_state *bm=&b->bms;
   vorbis_block          *vb=bm->vb;
   int                    choice=PACKETBLOBS/2;
   if(!vb)return 0;
 
   if(op){
-    vorbis_block_internal *vbi=(vorbis_block_internal*)vb->internal;
+    vorbis_block_internal *vbi=vb->internal;
 
     if(vorbis_bitrate_managed(vb))
       choice=bm->choice;

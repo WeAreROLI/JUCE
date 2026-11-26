@@ -14,15 +14,6 @@
 
  ********************************************************************/
 
-#if JUCE_MSVC
- #pragma warning (disable: 4456 4457 4459)
-#endif
-
-#if JUCE_GCC && __GNUC__ > 6
- #pragma GCC diagnostic push
- #pragma GCC diagnostic ignored "-Wmisleading-indentation"
-#endif
-
 #include <stdlib.h>
 #include <stdio.h>
 #include <errno.h>
@@ -30,6 +21,9 @@
 #include <math.h>
 
 #include "../include/vorbis/codec.h"
+
+/* we don't need or want the static callback symbols here */
+#define OV_EXCLUDE_STATIC_CALLBACKS
 #include "../include/vorbis/vorbisfile.h"
 
 #include "os.h"
@@ -196,9 +190,9 @@ static void _add_serialno(ogg_page *og,long **serialno_list, int *n){
   (*n)++;
 
   if(*serialno_list){
-    *serialno_list = (long*)_ogg_realloc(*serialno_list, sizeof(**serialno_list)*(*n));
+    *serialno_list = _ogg_realloc(*serialno_list, sizeof(**serialno_list)*(*n));
   }else{
-    *serialno_list = (long*)_ogg_malloc(sizeof(**serialno_list));
+    *serialno_list = _ogg_malloc(sizeof(**serialno_list));
   }
 
   (*serialno_list)[(*n)-1] = s;
@@ -334,9 +328,6 @@ static int _fetch_headers(OggVorbis_File *vf,vorbis_info *vi,vorbis_comment *vc,
         /* vorbis header; continue setup */
         vf->ready_state=STREAMSET;
         if((ret=vorbis_synthesis_headerin(vi,vc,&op))){
-          // JUCE CHANGE STARTS HERE
-          (void) ret;
-          // JUCE CHANGE ENDS HERE
           ret=OV_EBADHEADER;
           goto bail_header;
         }
@@ -519,12 +510,12 @@ static int _bisect_forward_serialno(OggVorbis_File *vf,
     if(vf->serialnos)_ogg_free(vf->serialnos);
     if(vf->dataoffsets)_ogg_free(vf->dataoffsets);
 
-    vf->offsets=(ogg_int64_t*)_ogg_malloc((vf->links+1)*sizeof(*vf->offsets));
-    vf->vi=(vorbis_info*)_ogg_realloc(vf->vi,vf->links*sizeof(*vf->vi));
-    vf->vc=(vorbis_comment*)_ogg_realloc(vf->vc,vf->links*sizeof(*vf->vc));
-    vf->serialnos=(long*)_ogg_malloc(vf->links*sizeof(*vf->serialnos));
-    vf->dataoffsets=(ogg_int64_t*)_ogg_malloc(vf->links*sizeof(*vf->dataoffsets));
-    vf->pcmlengths=(ogg_int64_t*)_ogg_malloc(vf->links*2*sizeof(*vf->pcmlengths));
+    vf->offsets=_ogg_malloc((vf->links+1)*sizeof(*vf->offsets));
+    vf->vi=_ogg_realloc(vf->vi,vf->links*sizeof(*vf->vi));
+    vf->vc=_ogg_realloc(vf->vc,vf->links*sizeof(*vf->vc));
+    vf->serialnos=_ogg_malloc(vf->links*sizeof(*vf->serialnos));
+    vf->dataoffsets=_ogg_malloc(vf->links*sizeof(*vf->dataoffsets));
+    vf->pcmlengths=_ogg_malloc(vf->links*2*sizeof(*vf->pcmlengths));
 
     vf->offsets[m+1]=end;
     vf->offsets[m]=begin;
@@ -787,9 +778,6 @@ static int _fetch_and_process_packet(OggVorbis_File *vf,
 
         if(!readp)return(0);
         if((ret=_get_next_page(vf,&og,-1))<0){
-          // JUCE CHANGE STARTS HERE
-          (void) ret;
-          // JUCE CHANGE ENDS HERE
           return(OV_EOF); /* eof. leave unitialized */
         }
 
@@ -871,9 +859,6 @@ static int _fetch_and_process_packet(OggVorbis_File *vf,
           vf->current_serialno=vf->os.serialno;
           vf->current_link++;
           link=0;
-          // JUCE CHANGE STARTS HERE
-          (void) link;
-          // JUCE CHANGE ENDS HERE
         }
       }
     }
@@ -922,8 +907,8 @@ static int _ov_open1(void *f,OggVorbis_File *vf,const char *initial,
   /* No seeking yet; Set up a 'single' (current) logical bitstream
      entry for partial open */
   vf->links=1;
-  vf->vi=(vorbis_info*) _ogg_calloc(vf->links,sizeof(*vf->vi));
-  vf->vc=(vorbis_comment*) _ogg_calloc(vf->links,sizeof(*vf->vc));
+  vf->vi=_ogg_calloc(vf->links,sizeof(*vf->vi));
+  vf->vc=_ogg_calloc(vf->links,sizeof(*vf->vc));
   ogg_stream_init(&vf->os,-1); /* fill in the serialno later */
 
   /* Fetch all BOS pages, store the vorbis header and all seen serial
@@ -935,13 +920,13 @@ static int _ov_open1(void *f,OggVorbis_File *vf,const char *initial,
     /* serial number list for first link needs to be held somewhere
        for second stage of seekable stream open; this saves having to
        seek/reread first link's serialnumber data then. */
-    vf->serialnos=(long*)_ogg_calloc(serialno_list_size+2,sizeof(*vf->serialnos));
+    vf->serialnos=_ogg_calloc(serialno_list_size+2,sizeof(*vf->serialnos));
     vf->serialnos[0]=vf->current_serialno=vf->os.serialno;
     vf->serialnos[1]=serialno_list_size;
     memcpy(vf->serialnos+2,serialno_list,serialno_list_size*sizeof(*vf->serialnos));
 
-    vf->offsets=(ogg_int64_t*)_ogg_calloc(1,sizeof(*vf->offsets));
-    vf->dataoffsets=(ogg_int64_t*)_ogg_calloc(1,sizeof(*vf->dataoffsets));
+    vf->offsets=_ogg_calloc(1,sizeof(*vf->offsets));
+    vf->dataoffsets=_ogg_calloc(1,sizeof(*vf->dataoffsets));
     vf->offsets[0]=0;
     vf->dataoffsets[0]=vf->offset;
 
@@ -1456,11 +1441,11 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
     int         got_page=0;
 
     ogg_page og;
-      
+
     // JUCE CHANGE STARTS HERE
     if (pos < begin)
         begin = pos;
-      
+
     ogg_int64_t initialBegin = begin;
     // JUCE CHANGE ENDS HERE
 
@@ -1676,9 +1661,6 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
           break;
         }else
           result=ogg_stream_packetout(&vf->os,NULL);
-          // JUCE CHANGE STARTS HERE
-          (void) result;
-          // JUCE CHANGE ENDS HERE
       }
     }
   }
@@ -2018,8 +2000,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
     long channels=ov_info(vf,-1)->channels;
     long bytespersample=word * channels;
     vorbis_fpu_control fpu;
-    (void) fpu;
-      
+
     if(channels<1||channels>255)return(OV_EINVAL);
     if(samples>length/bytespersample)samples=length/bytespersample;
 
@@ -2053,7 +2034,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
             vorbis_fpu_setround(&fpu);
             for(i=0;i<channels;i++) { /* It's faster in this order */
               float *src=pcm[i];
-              short *dest=(reinterpret_cast<short*> (buffer))+i;
+              short *dest=((short *)buffer)+i;
               for(j=0;j<samples;j++) {
                 val=vorbis_ftoi(src[j]*32768.f);
                 if(val>32767)val=32767;
@@ -2069,7 +2050,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
             vorbis_fpu_setround(&fpu);
             for(i=0;i<channels;i++) {
               float *src=pcm[i];
-              short *dest=(reinterpret_cast<short*> (buffer))+i;
+              short *dest=((short *)buffer)+i;
               for(j=0;j<samples;j++) {
                 val=vorbis_ftoi(src[j]*32768.f);
                 if(val>32767)val=32767;
@@ -2279,9 +2260,6 @@ static void _ov_getlap(OggVorbis_File *vf,vorbis_info *vi,vorbis_dsp_state *vd,
         memcpy(lappcm[i]+lapcount,pcm[i],sizeof(**pcm)*samples);
       lapcount+=samples;
     }
-    // JUCE CHANGE STARTS HERE
-    (void) lapcount;
-    // JUCE CHANGE ENDS HERE
   }
 }
 
@@ -2312,14 +2290,14 @@ int ov_crosslap(OggVorbis_File *vf1, OggVorbis_File *vf2){
   hs1=ov_halfrate_p(vf1);
   hs2=ov_halfrate_p(vf2);
 
-  lappcm=(float**) alloca(sizeof(*lappcm)*vi1->channels);
+  lappcm=alloca(sizeof(*lappcm)*vi1->channels);
   n1=vorbis_info_blocksize(vi1,0)>>(1+hs1);
   n2=vorbis_info_blocksize(vi2,0)>>(1+hs2);
   w1=vorbis_window(&vf1->vd,0);
   w2=vorbis_window(&vf2->vd,0);
 
   for(i=0;i<vi1->channels;i++)
-    lappcm[i]=(float*) alloca(sizeof(**lappcm)*n1);
+    lappcm[i]=alloca(sizeof(**lappcm)*n1);
 
   _ov_getlap(vf1,vi1,&vf1->vd,lappcm,n1);
 
@@ -2362,9 +2340,9 @@ static int _ov_64_seek_lap(OggVorbis_File *vf,ogg_int64_t pos,
                                    from this link gets dumped, this
                                    window array continues to exist */
 
-  lappcm=(float**) alloca(sizeof(*lappcm)*ch1);
+  lappcm=alloca(sizeof(*lappcm)*ch1);
   for(i=0;i<ch1;i++)
-    lappcm[i]=(float*) alloca(sizeof(**lappcm)*n1);
+    lappcm[i]=alloca(sizeof(**lappcm)*n1);
   _ov_getlap(vf,vi,&vf->vd,lappcm,n1);
 
   /* have lapping data; seek and prime the buffer */
@@ -2423,9 +2401,9 @@ static int _ov_d_seek_lap(OggVorbis_File *vf,double pos,
                                    from this link gets dumped, this
                                    window array continues to exist */
 
-  lappcm=(float**) alloca(sizeof(*lappcm)*ch1);
+  lappcm=alloca(sizeof(*lappcm)*ch1);
   for(i=0;i<ch1;i++)
-    lappcm[i]=(float*) alloca(sizeof(**lappcm)*n1);
+    lappcm[i]=alloca(sizeof(**lappcm)*n1);
   _ov_getlap(vf,vi,&vf->vd,lappcm,n1);
 
   /* have lapping data; seek and prime the buffer */
@@ -2457,7 +2435,3 @@ int ov_time_seek_lap(OggVorbis_File *vf,double pos){
 int ov_time_seek_page_lap(OggVorbis_File *vf,double pos){
   return _ov_d_seek_lap(vf,pos,ov_time_seek_page);
 }
-
-#if JUCE_GCC && __GNUC__ > 6
- #pragma GCC diagnostic pop
-#endif

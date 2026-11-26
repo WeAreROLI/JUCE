@@ -834,10 +834,6 @@ static void dradb4(int ido,int l1,float *cc,float *ch,float *wa1,
     t1+=t2;
     t4+=t2;
   }
-
-  // JUCE CHANGE STARTS HERE
-  (void) t5;
-  // JUCE CHANGE ENDS HERE
 }
 
 static void dradbg(int ido,int ip,int l1,int idl1,float *cc,float *c1,
@@ -1244,8 +1240,8 @@ void drft_backward(drft_lookup *l,float *data){
 
 void drft_init(drft_lookup *l,int n){
   l->n=n;
-  l->trigcache=(float*)_ogg_calloc(3*n,sizeof(*l->trigcache));
-  l->splitcache=(int*)_ogg_calloc(32,sizeof(*l->splitcache));
+  l->trigcache=_ogg_calloc(3*n,sizeof(*l->trigcache));
+  l->splitcache=_ogg_calloc(32,sizeof(*l->splitcache));
   fdrffti(n, l->trigcache, l->splitcache);
 }
 

@@ -191,8 +191,8 @@ static void vorbis_encode_floor_setup(vorbis_info *vi,int s,
                                      const vorbis_info_floor1 *in,
                                      const int *x){
   int i,k,is=s;
-  vorbis_info_floor1 *f=(vorbis_info_floor1*) _ogg_calloc(1,sizeof(*f));
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  vorbis_info_floor1 *f=_ogg_calloc(1,sizeof(*f));
+  codec_setup_info *ci=vi->codec_setup;
 
   memcpy(f,in+x[is],sizeof(*f));
 
@@ -229,7 +229,7 @@ static void vorbis_encode_global_psych_setup(vorbis_info *vi,double s,
                                             const double *x){
   int i,is=s;
   double ds=s-is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy_global *g=&ci->psy_g_param;
 
   memcpy(g,in+(int)x[is],sizeof(*g));
@@ -257,7 +257,7 @@ static void vorbis_encode_global_stereo(vorbis_info *vi,
   float s=hi->stereo_point_setting;
   int i,is=s;
   double ds=s-is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy_global *g=&ci->psy_g_param;
 
   if(p){
@@ -305,7 +305,7 @@ static void vorbis_encode_psyset_setup(vorbis_info *vi,double s,
                                        const int *nn_partition,
                                        const double *nn_thresh,
                                        int block){
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy *p=ci->psy_param[block];
   highlevel_encode_setup *hi=&ci->hi;
   int is=s;
@@ -313,7 +313,7 @@ static void vorbis_encode_psyset_setup(vorbis_info *vi,double s,
   if(block>=ci->psys)
     ci->psys=block+1;
   if(!p){
-    p=(vorbis_info_psy*)_ogg_calloc(1,sizeof(*p));
+    p=_ogg_calloc(1,sizeof(*p));
     ci->psy_param[block]=p;
   }
 
@@ -336,7 +336,7 @@ static void vorbis_encode_tonemask_setup(vorbis_info *vi,double s,int block,
                                          const vp_adjblock *in){
   int i,is=s;
   double ds=s-is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy *p=ci->psy_param[block];
 
   /* 0 and 2 are only used by bitmanagement, but there's no harm to always
@@ -360,7 +360,7 @@ static void vorbis_encode_compand_setup(vorbis_info *vi,double s,int block,
                                         const double *x){
   int i,is=s;
   double ds=s-is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy *p=ci->psy_param[block];
 
   ds=x[is]*(1.-ds)+x[is+1]*ds;
@@ -381,7 +381,7 @@ static void vorbis_encode_peak_setup(vorbis_info *vi,double s,int block,
                                     const int *suppress){
   int is=s;
   double ds=s-is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy *p=ci->psy_param[block];
 
   p->tone_abs_limit=suppress[is]*(1.-ds)+suppress[is+1]*ds;
@@ -396,7 +396,7 @@ static void vorbis_encode_noisebias_setup(vorbis_info *vi,double s,int block,
                                          double userbias){
   int i,is=s,j;
   double ds=s-is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy *p=ci->psy_param[block];
 
   p->noisemaxsupp=suppress[is]*(1.-ds)+suppress[is+1]*ds;
@@ -422,7 +422,7 @@ static void vorbis_encode_noisebias_setup(vorbis_info *vi,double s,int block,
 }
 
 static void vorbis_encode_ath_setup(vorbis_info *vi,int block){
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   vorbis_info_psy *p=ci->psy_param[block];
 
   p->ath_adjatt=ci->hi.ath_floating_dB;
@@ -442,7 +442,7 @@ static int book_dup_or_new(codec_setup_info *ci,const static_codebook *book){
 static void vorbis_encode_blocksize_setup(vorbis_info *vi,double s,
                                          const int *shortb,const int *longb){
 
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   int is=s;
 
   int blockshort=shortb[is];
@@ -456,11 +456,11 @@ static void vorbis_encode_residue_setup(vorbis_info *vi,
                                         int number, int block,
                                         const vorbis_residue_template *res){
 
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   int i;
 
-  vorbis_info_residue0 *r=(vorbis_info_residue0*)(ci->residue_param[number]=
-    (vorbis_info_residue0*)_ogg_malloc(sizeof(*r)));
+  vorbis_info_residue0 *r=ci->residue_param[number]=
+    _ogg_malloc(sizeof(*r));
 
   memcpy(r,res->res,sizeof(*r));
   if(ci->residues<=number)ci->residues=number+1;
@@ -516,7 +516,7 @@ static void vorbis_encode_residue_setup(vorbis_info *vi,
   /* lowpass setup/pointlimit */
   {
     double freq=ci->hi.lowpass_kHz*1000.;
-    vorbis_info_floor1 *f=(vorbis_info_floor1*)ci->floor_param[block]; /* by convention */
+    vorbis_info_floor1 *f=ci->floor_param[block]; /* by convention */
     double nyq=vi->rate/2.;
     long blocksize=ci->blocksizes[block]>>1;
 
@@ -588,7 +588,7 @@ static void vorbis_encode_residue_setup(vorbis_info *vi,
 static void vorbis_encode_map_n_res_setup(vorbis_info *vi,double s,
                                           const vorbis_mapping_template *maps){
 
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   int i,j,is=s,modes=2;
   const vorbis_info_mapping0 *map=maps[is].map;
   const vorbis_info_mode *mode=_mode_template;
@@ -599,7 +599,7 @@ static void vorbis_encode_map_n_res_setup(vorbis_info *vi,double s,
   for(i=0;i<modes;i++){
 
     ci->map_param[i]=_ogg_calloc(1,sizeof(*map));
-    ci->mode_param[i]=(vorbis_info_mode*)_ogg_calloc(1,sizeof(*mode));
+    ci->mode_param[i]=_ogg_calloc(1,sizeof(*mode));
 
     memcpy(ci->mode_param[i],mode+i,sizeof(*_mode_template));
     if(i>=ci->modes)ci->modes=i+1;
@@ -615,7 +615,7 @@ static void vorbis_encode_map_n_res_setup(vorbis_info *vi,double s,
 }
 
 static double setting_to_approx_bitrate(vorbis_info *vi){
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   highlevel_encode_setup *hi=&ci->hi;
   ve_setup_data_template *setup=(ve_setup_data_template *)hi->setup;
   int is=hi->base_setting;
@@ -679,7 +679,7 @@ static const void *get_setup_template(long ch,long srate,
 /* the final setup call */
 int vorbis_encode_setup_init(vorbis_info *vi){
   int i,i0=0,singleblock=0;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   ve_setup_data_template *setup=NULL;
   highlevel_encode_setup *hi=&ci->hi;
 
@@ -862,9 +862,9 @@ static void vorbis_encode_setup_setting(vorbis_info *vi,
                                        long  channels,
                                        long  rate){
   int i,is;
-  codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+  codec_setup_info *ci=vi->codec_setup;
   highlevel_encode_setup *hi=&ci->hi;
-  const ve_setup_data_template *setup=(ve_setup_data_template*)hi->setup;
+  const ve_setup_data_template *setup=hi->setup;
   double ds;
 
   vi->version=0;
@@ -907,7 +907,7 @@ int vorbis_encode_setup_vbr(vorbis_info *vi,
   highlevel_encode_setup *hi;
   if(rate<=0) return OV_EINVAL;
 
-  ci=(codec_setup_info*)vi->codec_setup;
+  ci=vi->codec_setup;
   hi=&ci->hi;
 
   quality+=.0000001;
@@ -957,7 +957,7 @@ int vorbis_encode_setup_managed(vorbis_info *vi,
   double tnominal;
   if(rate<=0) return OV_EINVAL;
 
-  ci=(codec_setup_info*)vi->codec_setup;
+  ci=vi->codec_setup;
   hi=&ci->hi;
   tnominal=nominal_bitrate;
 
@@ -1021,7 +1021,7 @@ int vorbis_encode_init(vorbis_info *vi,
 
 int vorbis_encode_ctl(vorbis_info *vi,int number,void *arg){
   if(vi){
-    codec_setup_info *ci=(codec_setup_info*)vi->codec_setup;
+    codec_setup_info *ci=vi->codec_setup;
     highlevel_encode_setup *hi=&ci->hi;
     int setp=(number&0xf); /* a read request has a low nibble of 0 */
 

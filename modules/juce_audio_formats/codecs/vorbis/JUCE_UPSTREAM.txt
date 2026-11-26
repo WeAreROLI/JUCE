@@ -1,8 +1,18 @@
 Upstream: https://github.com/xiph/vorbis
-Version:  1.3.7
+Version:  1.3.7 (tag v1.3.7, commit 0657aee69dec8508a0011f47f3b69d7538e9d262)
 
-The libvorbis sources in this directory are from the libvorbis 1.3.7 release,
-with the includes rewritten as paths relative to the including file (JUCE
-modules have no include directories). lib/ is upstream's lib/, and
-include/vorbis/ holds the public headers. libogg, which these sources depend
-on, is vendored separately in ../ogg.
+The libvorbis sources in this directory are from the libvorbis 1.3.7 release.
+lib/ holds the .c files that upstream compiles into libvorbis, libvorbisenc and
+libvorbisfile and the headers they include, and include/vorbis/ holds the
+public headers. juce_audio_formats_vorbis.c compiles them as C. libogg, which
+these sources depend on, is vendored separately in ../ogg.
+
+The sources differ from the release in three ways:
+
+- '#include' lines are rewritten as paths relative to the including file,
+  because JUCE modules have no include directories.
+- The condition in lib/os.h that selects the SSE2 implementation of
+  vorbis_ftoi excludes ARM64EC targets. This is upstream commit 68a7fc2246,
+  which is not in a release yet.
+- ov_pcm_seek_page in lib/vorbisfile.c is changed in two places, each marked
+  with "JUCE CHANGE STARTS HERE" and "JUCE CHANGE ENDS HERE" comments.

@@ -59,67 +59,19 @@ namespace juce
 
 namespace OggVorbisNamespace
 {
+ // The stdio callbacks that vorbisfile.h can define aren't used
+ #define OV_EXCLUDE_STATIC_CALLBACKS 1
+
 #if JUCE_INCLUDE_OGGVORBIS_CODE || ! defined (JUCE_INCLUDE_OGGVORBIS_CODE)
- JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4267 4127 4244 4100 4701 4702 4013 4133 4206 4305 4189 4706 4995 4365 4456 4457 4459 6297 6011 6001 6308 6255 6386 6385 6246 6387 6263 6262 28182)
-
- JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wcast-align",
-                                      "-Wconversion",
-                                      "-Wdeprecated-register",
-                                      "-Wfloat-conversion",
-                                      "-Wfloat-equal",
-                                      "-Wmaybe-uninitialized",
-                                      "-Wmisleading-indentation",
-                                      "-Wmissing-prototypes",
-                                      "-Wredundant-decls",
-                                      "-Wshadow",
-                                      "-Wsign-conversion",
-                                      "-Wswitch-default",
-                                      "-Wswitch-enum",
-                                      "-Wzero-as-null-pointer-constant")
-
- JUCE_BEGIN_IGNORE_DEPRECATION_WARNINGS
-
- JUCE_BEGIN_NO_SANITIZE ("undefined")
-
  #include "vorbis/include/vorbis/vorbisenc.h"
  #include "vorbis/include/vorbis/codec.h"
  #include "vorbis/include/vorbis/vorbisfile.h"
-
- #include "vorbis/lib/analysis.c"
- #include "vorbis/lib/bitrate.c"
- #include "vorbis/lib/block.c"
- #include "vorbis/lib/codebook.c"
- #include "vorbis/lib/envelope.c"
- #include "vorbis/lib/floor0.c"
- #include "vorbis/lib/floor1.c"
- #include "vorbis/lib/info.c"
- #include "vorbis/lib/lpc.c"
- #include "vorbis/lib/lsp.c"
- #include "vorbis/lib/mapping0.c"
- #include "vorbis/lib/mdct.c"
- #include "vorbis/lib/psy.c"
- #include "vorbis/lib/registry.c"
- #include "vorbis/lib/res0.c"
- #include "vorbis/lib/sharedbook.c"
- #include "vorbis/lib/smallft.c"
- #include "vorbis/lib/synthesis.c"
- #include "vorbis/lib/vorbisenc.c"
- #include "vorbis/lib/vorbisfile.c"
- #include "vorbis/lib/window.c"
-
- JUCE_END_NO_SANITIZE
- JUCE_END_IGNORE_DEPRECATION_WARNINGS
- JUCE_END_IGNORE_WARNINGS_MSVC
- JUCE_END_IGNORE_WARNINGS_GCC_LIKE
 #else
  #include <vorbis/vorbisenc.h>
  #include <vorbis/codec.h>
  #include <vorbis/vorbisfile.h>
 #endif
 }
-
-#undef max
-#undef min
 
 //==============================================================================
 static const char* const oggFormatName = "Ogg-Vorbis file";
