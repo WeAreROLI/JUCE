@@ -181,18 +181,17 @@ public:
 
             for (int i = 0; i < (int) numChannels; ++i)
             {
-                auto* src = buffer[i];
-                int n = i;
-
-                while (src == nullptr && n > 0)
-                    src = buffer [--n];
-
-                if (src != nullptr)
+                // A frame may hold fewer channels than the stream header declares
+                if (auto* src = buffer[i])
                 {
                     auto* dest = reinterpret_cast<int*> (reservoir.getWritePointer (i));
 
                     for (int j = 0; j < numSamples; ++j)
                         dest[j] = src[j] << bitsToShift;
+                }
+                else
+                {
+                    reservoir.clear (i, 0, numSamples);
                 }
             }
 
@@ -477,6 +476,93 @@ StringArray FlacAudioFormat::getQualityOptions()
 {
     return { "0 (Fastest)", "1", "2", "3", "4", "5 (Default)","6", "7", "8 (Highest quality)" };
 }
+
+//==============================================================================
+#if JUCE_UNIT_TESTS
+
+struct FlacAudioFormatTests final : public UnitTest
+{
+    FlacAudioFormatTests()  : UnitTest ("FLAC audio format tests", UnitTestCategories::audio) {}
+
+    void runTest() override
+    {
+        testCase ("Channels that the stream header declares but the frames lack are silent", [&]
+        {
+            expectChannelsMissingFromFramesAreSilent (0);
+        });
+    }
+
+    void expectChannelsMissingFromFramesAreSilent (int64 readStart)
+    {
+        constexpr auto numSamplesInFile = 16384;
+        constexpr auto numSamplesToRead = 512;
+        constexpr auto amplitude = 0.5f;
+
+        FlacAudioFormat format;
+        MemoryBlock mono;
+
+        {
+            std::unique_ptr<OutputStream> out = std::make_unique<MemoryOutputStream> (mono, false);
+            auto writer = format.createWriterFor (out, AudioFormatWriterOptions{}.withSampleRate (44100)
+                                                                                 .withNumChannels (1)
+                                                                                 .withBitsPerSample (16));
+            AudioBuffer<float> source (1, numSamplesInFile);
+
+            for (int i = 0; i < numSamplesInFile; ++i)
+                source.setSample (0, i, amplitude * std::sin ((float) i * 0.1f));
+
+            expect (writer != nullptr && writer->writeFromAudioSampleBuffer (source, 0, numSamplesInFile));
+        }
+
+        const auto read = [&] (const MemoryBlock& data, int expectedNumChannels) -> AudioBuffer<float>
+        {
+            const auto reader = rawToUniquePtr (format.createReaderFor (new MemoryInputStream (data, false), true));
+            expect (reader != nullptr);
+
+            if (reader == nullptr)
+                return {};
+
+            expectEquals ((int) reader->numChannels, expectedNumChannels);
+
+            AudioBuffer<float> buffer ((int) reader->numChannels, numSamplesToRead);
+            expect (reader->read (&buffer, 0, numSamplesToRead, readStart, true, true));
+            return buffer;
+        };
+
+        const auto expected = read (mono, 1);
+        expectEquals (expected.getNumSamples(), numSamplesToRead);
+
+        if (expected.getNumSamples() != numSamplesToRead)
+            return;
+
+        expect (amplitude * 0.5f < expected.getMagnitude (0, numSamplesToRead));
+
+        for (const auto numDeclaredChannels : { 2, 8 })
+        {
+            // The stream header holds one less than the channel count in bits 1 to 3 of this byte
+            auto data = mono;
+            auto& channelByte = static_cast<uint8*> (data.getData())[20];
+            channelByte = (uint8) ((channelByte & ~0x0e) | ((numDeclaredChannels - 1) << 1));
+
+            const auto buffer = read (data, numDeclaredChannels);
+            expectEquals (buffer.getNumSamples(), numSamplesToRead);
+
+            if (buffer.getNumSamples() != numSamplesToRead)
+                continue;
+
+            expect (std::equal (buffer.getReadPointer (0),
+                                buffer.getReadPointer (0) + numSamplesToRead,
+                                expected.getReadPointer (0)));
+
+            for (int channel = 1; channel < buffer.getNumChannels(); ++channel)
+                expectEquals (buffer.getMagnitude (channel, 0, numSamplesToRead), 0.0f);
+        }
+    }
+};
+
+static const FlacAudioFormatTests flacAudioFormatTests;
+
+#endif
 
 #endif
 
