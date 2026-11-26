@@ -165,8 +165,11 @@ public:
                 addMetadataItem (tags, "TRACKNUMBER", OpusAudioFormat::id3trackNumber);
             }
 
+            for (int link = 0, numLinks = op_link_count (opusFile.get()); link < numLinks; ++link)
+                maxNumChannelsInAnyLink = jmax (maxNumChannelsInAnyLink, op_channel_count (opusFile.get(), link));
+
             reservoir.setSize ((int) numChannels, (int) jmin (lengthInSamples, (int64) 4096));
-            interleaved.malloc (reservoir.getNumSamples() * (int) numChannels);
+            interleaved.malloc (reservoir.getNumSamples() * maxNumChannelsInAnyLink);
         }
     }
 
@@ -212,26 +215,43 @@ public:
 
             while (numToRead > 0)
             {
+                // Each link of a chained stream has its own channel count. The next samples normally
+                // come from the current link, but a link with more channels may follow it, and that
+                // needs room for at least one sample of each of its channels.
+                const auto numChannelsInCurrentLink = jmin (maxNumChannelsInAnyLink, op_channel_count (opusFile.get(), -1));
+                int link = 0;
                 const auto samps = op_read_float (opusFile.get(),
                                                   interleaved,
-                                                  numToRead * (int) numChannels,
-                                                  nullptr);
+                                                  jmax (numToRead * numChannelsInCurrentLink, maxNumChannelsInAnyLink),
+                                                  &link);
                 if (samps <= 0)
                     break;
 
-                jassert (samps <= numToRead);
+                // More samples than there is room for may be supplied, by a link with fewer channels
+                // than the previous one, or because of the minimum size requested above. The surplus
+                // is dropped, and the next call to this function seeks back to it.
+                const auto numChannelsInLink = op_channel_count (opusFile.get(), link);
+                const auto numRead = jmin (samps, numToRead);
 
                 for (int i = jmin ((int) numChannels, reservoir.getNumChannels()); --i >= 0;)
                 {
-                    auto* dst = reservoir.getWritePointer (i, offset);
                     const auto opusChannelIndex = channelMapping.getOpusChannelIndex (i);
 
-                    for (int j = 0; j < samps; ++j)
-                        dst[j] = interleaved[j * (int) numChannels + opusChannelIndex];
+                    if (opusChannelIndex < numChannelsInLink)
+                    {
+                        auto* dst = reservoir.getWritePointer (i, offset);
+
+                        for (int j = 0; j < numRead; ++j)
+                            dst[j] = interleaved[j * numChannelsInLink + opusChannelIndex];
+                    }
+                    else
+                    {
+                        reservoir.clear (i, offset, numRead);
+                    }
                 }
 
-                numToRead -= samps;
-                offset += samps;
+                numToRead -= numRead;
+                offset += numRead;
             }
 
             if (numToRead > 0)
@@ -281,6 +301,7 @@ private:
     AudioBuffer<float> reservoir;
     HeapBlock<float> interleaved;
     Range<int64> bufferedRange;
+    int maxNumChannelsInAnyLink = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OpusReader)
 };
@@ -499,7 +520,7 @@ struct OpusAudioFormatTests final : public UnitTest
         const auto stereo = roundTrip (format, 2, 48000);
 
         beginTest ("Mono round trip");
-        roundTrip (format, 1, 48000);
+        const auto mono = roundTrip (format, 1, 48000);
 
         for (const auto numChannels : { 3, 4, 5, 6, 8 })
         {
@@ -589,6 +610,46 @@ struct OpusAudioFormatTests final : public UnitTest
 
             std::unique_ptr<AudioFormatReader> reader { manager.createReaderFor (std::make_unique<MemoryInputStream> (stereo, false)) };
             expect (reader != nullptr);
+        }
+
+        beginTest ("Channels that a link of a chained stream lacks are silent");
+        {
+            constexpr int rate = 48000;
+
+            for (const auto& numChannelsInLinks : { std::array { 2, 1 }, std::array { 1, 2 } })
+            {
+                MemoryBlock chained;
+
+                for (const auto numChannelsInLink : numChannelsInLinks)
+                {
+                    const auto& encodedLink = numChannelsInLink == 1 ? mono : stereo;
+                    chained.append (encodedLink.getData(), encodedLink.getSize());
+                }
+
+                std::unique_ptr<AudioFormatReader> reader (format.createReaderFor (new MemoryInputStream (chained, false), true));
+                expect (reader != nullptr);
+
+                if (reader == nullptr)
+                    continue;
+
+                const auto numChannels = numChannelsInLinks[0];
+                expectEquals ((int) reader->numChannels, numChannels);
+
+                // The mono and stereo streams hold the same number of samples
+                const auto numSamples = (int) reader->lengthInSamples;
+                const auto numSamplesPerLink = numSamples / (int) std::size (numChannelsInLinks);
+                AudioBuffer<float> decoded { numChannels, numSamples };
+                expect (reader->read (&decoded, 0, numSamples, 0, true, true));
+
+                for (const auto [link, numChannelsInLink] : enumerate (numChannelsInLinks, int{}))
+                {
+                    const AudioBuffer<float> actual { decoded.getArrayOfWritePointers(), numChannels, link * numSamplesPerLink, numSamplesPerLink };
+                    const auto reference = makeSines (numChannels, numSamplesPerLink, rate, jmin (numChannels, numChannelsInLink));
+
+                    // Skip the codec's convergence at the start of each link and the tail at its end
+                    expectChannelsMatch (reference, actual, rate / 4, numSamplesPerLink - rate / 4);
+                }
+            }
         }
     }
 
