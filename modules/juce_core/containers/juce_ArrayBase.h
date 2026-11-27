@@ -240,7 +240,10 @@ public:
     void ensureAllocatedSize (int minNumElements)
     {
         if (minNumElements > numAllocated)
-            setAllocatedSize ((minNumElements + minNumElements / 2 + 8) & ~7);
+        {
+            const auto newSize = ((int64) minNumElements + minNumElements / 2 + 8) & ~(int64) 7;
+            setAllocatedSize ((int) jmin (newSize, (int64) std::numeric_limits<int>::max()));
+        }
 
         jassert (numAllocated <= 0 || elements != nullptr);
     }
