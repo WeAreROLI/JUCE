@@ -214,7 +214,14 @@ public:
                                                   Steinberg::FIDString sourceIid,
                                                   void** obj) override
     {
-        *obj = nullptr;
+        if (obj != nullptr)
+            *obj = nullptr;
+
+        if (obj == nullptr || cid == nullptr || sourceIid == nullptr)
+        {
+            jassertfalse; // The host you're running in has severe implementation issues!
+            return Steinberg::kInvalidArgument;
+        }
 
         Steinberg::TUID tuid;
         std::memcpy (tuid, sourceIid, sizeof (tuid));
@@ -226,7 +233,7 @@ public:
         sourceFuid = tuid;
        #endif
 
-        if (cid == nullptr || sourceIid == nullptr || ! sourceFuid.isValid())
+        if (! sourceFuid.isValid())
         {
             jassertfalse; // The host you're running in has severe implementation issues!
             return Steinberg::kInvalidArgument;
