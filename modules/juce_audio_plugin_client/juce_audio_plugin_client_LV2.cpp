@@ -124,6 +124,24 @@ static const LV2_Options_Option* findMatchingOption (const LV2_Options_Option* o
     return nullptr;
 }
 
+static uint32_t getEventSize (size_t bodySize)
+{
+    return lv2_atom_pad_size ((uint32_t) (sizeof (LV2_Atom_Event) + bodySize));
+}
+
+// The size of the patch:Set event that reports a parameter change to the host
+static uint32_t getPatchSetEventSize()
+{
+    const auto getPropertySize = [] (size_t valueSize)
+    {
+        return lv2_atom_pad_size ((uint32_t) (sizeof (LV2_Atom_Property_Body) + valueSize));
+    };
+
+    return getEventSize (sizeof (LV2_Atom_Object_Body)
+                         + getPropertySize (sizeof (LV2_URID))
+                         + getPropertySize (sizeof (float)));
+}
+
 class ParameterStorage final : private AudioProcessorListener
 {
 public:
@@ -199,6 +217,9 @@ public:
                           gestureBegan   = 1 << 1,
                           gestureEnded   = 1 << 2;
 
+    /*  The callback returns false if it couldn't handle a change. That change is kept, and is
+        passed to the callback again on the next call.
+    */
     template <typename Callback>
     void forEachChangedParameter (Callback&& callback)
     {
@@ -208,9 +229,12 @@ public:
                                     (bits & gestureBegan)   != 0,
                                     (bits & gestureEnded)   != 0 };
 
-            callback (*legacyParameters.getParamForIndex ((int) parameterIndex),
-                      indexToUridMap[parameterIndex],
-                      options);
+            if (! callback (*legacyParameters.getParamForIndex ((int) parameterIndex),
+                            indexToUridMap[parameterIndex],
+                            options))
+            {
+                stateCache.setBits (parameterIndex, bits);
+            }
         });
     }
 
@@ -498,7 +522,7 @@ public:
     {
         // Note: Carla seems to have a bug (verified with the eg-fifths plugin) where
         // the output buffer size is incorrect on alternate calls.
-        forge.setBuffer (reinterpret_cast<char*> (outputData), outputData->atom.size);
+        forge.setBuffer (outputData, outputData != nullptr ? outputData->atom.size : 0);
     }
 
     void writeLatency (int value)
@@ -688,6 +712,9 @@ public:
         auto* forge = ports.forge.get();
         lv2_shared::SequenceFrame sequence { forge, (uint32_t) 0 };
 
+        // Only whole events are written, so that the sequence never ends with part of an event
+        const auto hasSpaceFor = [&] (uint32_t eventSize) { return eventSize <= forge->size - forge->offset; };
+
         parameters.forEachChangedParameter ([&] (const AudioProcessorParameter& param,
                                                  LV2_URID paramUrid,
                                                  const ParameterStorage::Options& options)
@@ -703,6 +730,9 @@ public:
 
             if (options.parameterValue)
             {
+                if (! hasSpaceFor (getPatchSetEventSize()))
+                    return false;
+
                 lv2_atom_forge_frame_time (forge, 0);
 
                 lv2_shared::ObjectFrame object { forge, (uint32_t) 0, patchSetHelper.mLV2_PATCH__Set };
@@ -722,9 +752,12 @@ public:
 
             if (options.gestureEnd)
                 sendTouched (false);
+
+            return true;
         });
 
-        if (shouldSendStateChange.exchange (false))
+        // The flag is only cleared once there's room, so that the message is sent in a later block otherwise
+        if (hasSpaceFor (getEventSize (sizeof (LV2_Atom_Object_Body))) && shouldSendStateChange.exchange (false))
         {
             lv2_atom_forge_frame_time (forge, 0);
             lv2_shared::ObjectFrame { forge, (uint32_t) 0, mLV2_STATE__StateChanged };
@@ -733,6 +766,10 @@ public:
         for (const auto meta : midi)
         {
             const auto bytes = static_cast<uint32_t> (meta.numBytes);
+
+            if (! hasSpaceFor (getEventSize (bytes)))
+                continue;
+
             lv2_atom_forge_frame_time (forge, meta.samplePosition);
             lv2_atom_forge_atom (forge, bytes, mLV2_MIDI__MidiEvent);
             lv2_atom_forge_write (forge, meta.data, bytes);
@@ -1348,7 +1385,7 @@ private:
         // In the event that the plugin decides to send all of its parameters in one go,
         // we should ensure that the output buffer is large enough to accommodate, with some
         // extra room for the sequence header, MIDI messages etc.
-        const auto patchSetSizeBytes = 72;
+        const auto patchSetSizeBytes = (int) getPatchSetEventSize();
         const auto additionalSize = 8192;
         const auto atomPortMinSize = proc.getParameters().size() * patchSetSizeBytes + additionalSize;
 
