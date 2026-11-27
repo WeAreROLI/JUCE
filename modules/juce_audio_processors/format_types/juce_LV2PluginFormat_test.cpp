@@ -273,6 +273,83 @@ public:
                                                          { "", { SinglePortInfo { 0, AudioChannelSet::leftSurround,  true } } },
                                                          { "", { SinglePortInfo { 2, AudioChannelSet::left,          true } } } });
         }
+
+        beginTest ("SequenceIterator stops at an event that extends past the end of the sequence");
+        {
+            struct Event
+            {
+                LV2_Atom_Event header;
+                uint8_t data[8];
+            };
+
+            struct Sequence
+            {
+                LV2_Atom_Sequence header;
+                Event events[2];
+            };
+
+            const auto dataSize = (uint32_t) sizeof (Event::data);
+            const auto fullSize = (uint32_t) (sizeof (LV2_Atom_Sequence_Body) + sizeof (Sequence::events));
+
+            const auto countEvents = [&] (uint32_t sequenceSize, uint32_t lastEventSize)
+            {
+                Sequence sequence{};
+                sequence.header.atom.size = sequenceSize;
+                sequence.events[0].header.body.size = dataSize;
+                sequence.events[1].header.body.size = lastEventSize;
+
+                return (int) std::distance (SequenceIterator { SequenceWithSize { &sequence.header } }, SequenceIterator{});
+            };
+
+            expectEquals (countEvents (fullSize, 0), 2);
+            expectEquals (countEvents (fullSize, dataSize), 2);
+            expectEquals (countEvents (fullSize, dataSize + 1), 1);
+            expectEquals (countEvents (fullSize - 1, dataSize), 1);
+            expectEquals (countEvents (fullSize - dataSize - 1, 0), 1);
+            expectEquals (countEvents ((uint32_t) sizeof (LV2_Atom_Sequence_Body), 0), 0);
+        }
+
+        beginTest ("arePropertiesWithinObject rejects a property that extends past the end of the object");
+        {
+            struct Property
+            {
+                LV2_Atom_Property_Body header;
+                uint8_t value[8];
+            };
+
+            struct Object
+            {
+                LV2_Atom_Object header;
+                Property properties[2];
+            };
+
+            const auto valueCapacity = (uint32_t) sizeof (Property::value);
+            const auto emptySize = (uint32_t) sizeof (LV2_Atom_Object_Body);
+            const auto fullSize = (uint32_t) (emptySize + sizeof (Object::properties));
+
+            const auto isValid = [&] (uint32_t objectSize, uint32_t lastValueSize)
+            {
+                Object object{};
+                object.header.atom.size = objectSize;
+                object.properties[0].header.value.size = valueCapacity;
+                object.properties[1].header.value.size = lastValueSize;
+
+                return arePropertiesWithinObject (&object.header);
+            };
+
+            // Adding the size of the property header to this value overflows 32 bits
+            const auto wrappingValueSize = std::numeric_limits<uint32_t>::max() - (uint32_t) sizeof (LV2_Atom_Property_Body) + 1;
+
+            expect (isValid (emptySize, 0));
+            expect (isValid (fullSize - valueCapacity, 0));
+            expect (isValid (fullSize, valueCapacity));
+            expect (! isValid (emptySize - 1, 0));
+            expect (! isValid (fullSize, 0));
+            expect (! isValid (fullSize, valueCapacity + 1));
+            expect (! isValid (fullSize - 1, valueCapacity));
+            expect (! isValid (fullSize - valueCapacity - 1, 0));
+            expect (! isValid (fullSize, wrappingValueSize));
+        }
     }
 };
 

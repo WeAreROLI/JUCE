@@ -213,6 +213,41 @@ struct NumericAtomParser
 };
 
 //==============================================================================
+/*  lv2_atom_object_query() trusts the size of each property, so it may read past the end of the
+    object, or never return, when given an object for which this returns false.
+*/
+inline bool arePropertiesWithinObject (const LV2_Atom_Object* object) noexcept
+{
+    const auto objectSize = (uint64_t) object->atom.size;
+
+    if (objectSize < sizeof (LV2_Atom_Object_Body))
+        return false;
+
+    for (auto offset = (uint64_t) sizeof (LV2_Atom_Object_Body); offset < objectSize;)
+    {
+        const auto remaining = objectSize - offset;
+
+        if (remaining < sizeof (LV2_Atom_Property_Body))
+            return false;
+
+        const auto* property = reinterpret_cast<const LV2_Atom_Property_Body*> (addBytesToPointer (&object->body, offset));
+
+        // The properties of an object follow the fields that are declared for it, so the analyser
+        // sees this as a read past the end of those fields
+        // NOLINTNEXTLINE(clang-analyzer-security.ArrayBound)
+        const auto propertySize = (uint64_t) sizeof (LV2_Atom_Property_Body) + property->value.size;
+
+        if (remaining < propertySize)
+            return false;
+
+        // Each property is padded to a multiple of 8 bytes
+        offset += (propertySize + 7) & ~(uint64_t) 7;
+    }
+
+    return true;
+}
+
+//==============================================================================
 struct PatchSetHelper
 {
     PatchSetHelper (LV2_URID_Map mapFeatureIn, const char* pluginUri)
@@ -226,13 +261,14 @@ struct PatchSetHelper
             return true;
 
         return subject->type == mLV2_ATOM__URID
+               && subject->size == sizeof (LV2_URID)
                && reinterpret_cast<const LV2_Atom_URID*> (subject)->body == pluginUrid;
     }
 
     template <typename Callback>
     void processPatchSet (const LV2_Atom_Object* object, Callback&& callback)
     {
-        if (object->body.otype != mLV2_PATCH__Set)
+        if (! arePropertiesWithinObject (object) || object->body.otype != mLV2_PATCH__Set)
             return;
 
         const LV2_Atom* subject  = nullptr;
@@ -269,7 +305,7 @@ struct PatchSetHelper
             return;
         }
 
-        if (property->type != mLV2_ATOM__URID)
+        if (property->type != mLV2_ATOM__URID || property->size != sizeof (LV2_URID))
         {
             // Set property is not a URID.
             jassertfalse;
@@ -399,7 +435,13 @@ struct SequenceIteratorTraits
 
     static bool isEnd (const Container& s, Iter it) noexcept
     {
-        return lv2_atom_sequence_is_end (s.body, static_cast<uint32_t> (s.size), it);
+        if (lv2_atom_sequence_is_end (s.body, static_cast<uint32_t> (s.size), it))
+            return true;
+
+        // An event that claims to extend past the end of the sequence can't be read
+        const auto offset = reinterpret_cast<const uint8_t*> (it) - reinterpret_cast<const uint8_t*> (s.body);
+        const auto remaining = s.size - (size_t) offset;
+        return remaining < sizeof (LV2_Atom_Event) || remaining - sizeof (LV2_Atom_Event) < it->body.size;
     }
 
     static LV2_Atom_Event* get (const Container&, Iter e) noexcept { return e; }

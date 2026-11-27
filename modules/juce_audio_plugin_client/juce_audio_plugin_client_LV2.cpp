@@ -388,7 +388,7 @@ public:
 
         const auto* object = reinterpret_cast<const LV2_Atom_Object*> (&event->body);
 
-        if (object->body.otype != mLV2_TIME__Position)
+        if (! lv2_shared::arePropertiesWithinObject (object) || object->body.otype != mLV2_TIME__Position)
             return;
 
         const LV2_Atom* atomFrame          = nullptr;
