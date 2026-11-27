@@ -276,6 +276,9 @@ public:
         You may prefer to use the Base64::convertFromBase64() method if you want to use the
         standard base-64 encoding.
 
+        @returns    true if the string was decoded. If it's false, the string wasn't created by
+                    toBase64Encoding(), and this block is left unchanged.
+
         @see toBase64Encoding, Base64::convertFromBase64
     */
     bool fromBase64Encoding  (StringRef encodedString);
