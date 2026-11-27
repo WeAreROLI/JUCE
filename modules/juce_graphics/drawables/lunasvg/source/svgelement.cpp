@@ -904,7 +904,7 @@ void SVGImageElement::render(SVGRenderState& state) const
     newState.endGroup(blendInfo);
 }
 
-static Bitmap loadImageResource(const std::string& href)
+static Bitmap loadImageResource(const std::string& href, const Document::ImageLoader& imageLoader)
 {
     if(href.compare(0, 5, "data:") == 0) {
         std::string_view input(href);
@@ -915,13 +915,15 @@ static Bitmap loadImageResource(const std::string& href)
         return juce_plutovg_surface_load_from_image_base64(input.data(), input.length());
     }
 
-    return juce_plutovg_surface_load_from_image_file(href.data());
+    if(imageLoader)
+        return imageLoader(href);
+    return Bitmap();
 }
 
 void SVGImageElement::parseAttribute(PropertyID id, const std::string& value)
 {
     if(id == PropertyID::Href) {
-        m_image = loadImageResource(value);
+        m_image = loadImageResource(value, document()->m_imageLoader);
     } else {
         SVGGraphicsElement::parseAttribute(id, value);
     }

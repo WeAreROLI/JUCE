@@ -439,9 +439,10 @@ std::unique_ptr<Document> Document::loadFromData(const char* data)
     return loadFromData(data, std::strlen(data));
 }
 
-std::unique_ptr<Document> Document::loadFromData(const char* data, size_t length)
+std::unique_ptr<Document> Document::loadFromData(const char* data, size_t length, ImageLoader imageLoader)
 {
     std::unique_ptr<Document> document(new Document);
+    document->m_imageLoader = std::move(imageLoader);
     if(!document->parse(data, length))
         return nullptr;
     return document;

@@ -14,6 +14,10 @@ built-in renderer and use a JUCE Drawable hierarchy instead. These changes are i
 
 In a commit with "lunasvg:" prefix, a fix was applied to allow compilation with Xcode 12.4.
 
+In a commit with the "lunasvg:" prefix, the loading of the image files that image elements refer to
+was replaced by a function supplied with the document. Without that function only images embedded
+in the document are loaded, so that a document can't choose which files are read.
+
 In a commit with the "plutovg:" prefix, we turned off the optimisations for
 the `juce_plutovg_font_face_cache_load_file` function under MSVC. Without this change an internal
 compiler error occurs when building the file in Release mode.

@@ -688,12 +688,21 @@ public:
     static std::unique_ptr<Document> loadFromData(const char* data);
 
     /**
+     * @brief Loads the image that an `image` element refers to, when it isn't embedded in the document.
+     * @param href The reference exactly as it appears in the document.
+     * @return The image, or a null `Bitmap` if the reference shouldn't or can't be loaded.
+     */
+    using ImageLoader = std::function<Bitmap(const std::string& href)>;
+
+    /**
      * @brief Load an SVG document from a string with a specified length.
      * @param data The string containing the SVG data.
      * @param length The length of the string in bytes.
+     * @param imageLoader Called for each reference to an image outside the document. Without one,
+     * only images that are embedded in the document are loaded.
      * @return A pointer to the loaded `Document`, or `nullptr` on failure.
      */
-    static std::unique_ptr<Document> loadFromData(const char* data, size_t length);
+    static std::unique_ptr<Document> loadFromData(const char* data, size_t length, ImageLoader imageLoader = {});
 
     /**
      * @brief Applies a CSS stylesheet to the document.
@@ -796,8 +805,10 @@ private:
     SVGRootElement* rootElement(bool layoutIfNeeded = false) const;
     bool parse(const char* data, size_t length);
     std::unique_ptr<SVGRootElement> m_rootElement;
+    ImageLoader m_imageLoader;
     friend class SVGURIReference;
     friend class SVGNode;
+    friend class SVGImageElement;
 
     std::string elementIdBeingRendered;
 };
