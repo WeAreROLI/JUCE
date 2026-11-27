@@ -352,7 +352,7 @@ private:
                                                  PClassInfoTargetType* info,
                                                  PClassInfoSourceType ClassEntry::*source)
     {
-        if (info == nullptr)
+        if (info == nullptr || index < 0 || countClasses() <= index)
         {
             jassertfalse;
             return Steinberg::kInvalidArgument;
