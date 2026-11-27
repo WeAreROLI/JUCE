@@ -47,13 +47,16 @@ namespace MidiBufferHelpers
         return readUnaligned<uint16> (static_cast<const char*> (d) + sizeof (int32));
     }
 
-    inline uint16 getEventTotalSize (const void* d) noexcept
+    inline size_t getEventTotalSize (const void* d) noexcept
     {
-        return (uint16) (getEventDataSize (d) + sizeof (int32) + sizeof (uint16));
+        return getEventDataSize (d) + sizeof (int32) + sizeof (uint16);
     }
 
     static int findActualEventLength (const uint8* data, int maxBytes) noexcept
     {
+        if (maxBytes <= 0)
+            return 0;
+
         auto byte = (unsigned int) *data;
 
         if (byte == 0xf0 || byte == 0xf7)
@@ -319,6 +322,60 @@ struct MidiBufferTest final : public UnitTest
                 buffer.clear (10, 300);
                 expectEquals (buffer.getNumEvents(), 1);
             }
+        }
+
+        beginTest ("Events up to the maximum size can be added and iterated");
+        {
+            const auto maxEventSize = (int) std::numeric_limits<uint16>::max();
+            const auto headerSize = (int) (sizeof (int32) + sizeof (uint16));
+            const auto noteOn = MidiMessage::noteOn (1, 64, 0.5f);
+            const auto noteOnTime = 1;
+
+            const auto createSysEx = [] (int size)
+            {
+                std::vector<uint8> bytes ((size_t) size, 0x01);
+                bytes.front() = 0xf0;
+                bytes.back() = 0xf7;
+                return bytes;
+            };
+
+            for (const auto size : { maxEventSize - headerSize, maxEventSize - headerSize + 1, maxEventSize })
+            {
+                const auto sysEx = createSysEx (size);
+
+                MidiBuffer buffer;
+                expect (buffer.addEvent (sysEx.data(), size, 0));
+                expect (buffer.addEvent (noteOn, noteOnTime));
+
+                expectEquals (buffer.getNumEvents(), 2);
+                expectEquals (buffer.getLastEventTime(), noteOnTime);
+
+                auto it = buffer.begin();
+                expectEquals ((*it).numBytes, size);
+                expect (std::equal (sysEx.begin(), sysEx.end(), (*it).data));
+
+                ++it;
+                expectEquals ((*it).samplePosition, noteOnTime);
+                expectEquals ((*it).numBytes, noteOn.getRawDataSize());
+
+                ++it;
+                expect (it == buffer.end());
+            }
+
+            const auto tooLarge = createSysEx (maxEventSize + 1);
+
+            MidiBuffer buffer;
+            expect (! buffer.addEvent (tooLarge.data(), maxEventSize + 1, 0));
+            expect (buffer.isEmpty());
+        }
+
+        beginTest ("An event with no bytes isn't added");
+        {
+            const uint8 sysExStart[] { 0xf0 };
+
+            MidiBuffer buffer;
+            expect (buffer.addEvent (sysExStart, 0, 0));
+            expect (buffer.isEmpty());
         }
     }
 };
