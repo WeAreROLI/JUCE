@@ -869,6 +869,15 @@ public:
 
     ComponentResult RestoreState (CFPropertyListRef inData) override
     {
+        if (inData == nullptr || CFGetTypeID (inData) != CFDictionaryGetTypeID())
+            return kAudioUnitErr_InvalidPropertyValue;
+
+        CFUniquePtr<CFStringRef> key (CFStringCreateWithCString (kCFAllocatorDefault, JUCE_STATE_DICTIONARY_KEY, kCFStringEncodingUTF8));
+        auto* data = static_cast<CFDataRef> (CFDictionaryGetValue ((CFDictionaryRef) inData, key.get()));
+
+        if (data != nullptr && CFGetTypeID (data) != CFDataGetTypeID())
+            return kAudioUnitErr_InvalidPropertyValue;
+
         const ScopedValueSetter<bool> scope { restoringState, true };
 
         {
@@ -902,31 +911,18 @@ public:
                 return err;
         }
 
-        if (juceFilter != nullptr)
+        if (juceFilter != nullptr && data != nullptr)
         {
-            CFDictionaryRef dict = (CFDictionaryRef) inData;
-            CFDataRef data = nullptr;
+            const int numBytes = (int) CFDataGetLength (data);
+            const juce::uint8* const rawBytes = CFDataGetBytePtr (data);
 
-            CFUniquePtr<CFStringRef> key (CFStringCreateWithCString (kCFAllocatorDefault, JUCE_STATE_DICTIONARY_KEY, kCFStringEncodingUTF8));
-
-            bool valuePresent = CFDictionaryGetValueIfPresent (dict, key.get(), (const void**) &data);
-
-            if (valuePresent)
+            if (numBytes > 0)
             {
-                if (data != nullptr)
-                {
-                    const int numBytes = (int) CFDataGetLength (data);
-                    const juce::uint8* const rawBytes = CFDataGetBytePtr (data);
-
-                    if (numBytes > 0)
-                    {
-                       #if JUCE_AU_WRAPPERS_SAVE_PROGRAM_STATES
-                        juceFilter->setCurrentProgramStateInformation (rawBytes, numBytes);
-                       #else
-                        juceFilter->setStateInformation (rawBytes, numBytes);
-                       #endif
-                    }
-                }
+               #if JUCE_AU_WRAPPERS_SAVE_PROGRAM_STATES
+                juceFilter->setCurrentProgramStateInformation (rawBytes, numBytes);
+               #else
+                juceFilter->setStateInformation (rawBytes, numBytes);
+               #endif
             }
         }
 
