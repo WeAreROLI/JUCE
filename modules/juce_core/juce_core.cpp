@@ -304,6 +304,7 @@
  #include "misc/juce_OrderedContainerHelpers_test.cpp"
  #include "containers/juce_FixedSizeFunction_test.cpp"
  #include "json/juce_JSONSerialisation_test.cpp"
+ #include "memory/juce_HeapBlock_test.cpp"
  #include "memory/juce_SharedResourcePointer_test.cpp"
  #include "text/juce_CharPointer_UTF8_test.cpp"
  #include "text/juce_CharPointer_UTF16_test.cpp"
