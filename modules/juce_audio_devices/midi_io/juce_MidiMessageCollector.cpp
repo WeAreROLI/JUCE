@@ -103,29 +103,28 @@ void MidiMessageCollector::removeNextBlockOfMessages (MidiBuffer& destBuffer,
     {
         int numSourceSamples = jmax (1, roundToInt (msElapsed * 0.001 * sampleRate));
         int startSample = 0;
-        int scale = 1 << 16;
 
         if (numSourceSamples > numSamples)
         {
             // if our list of events is longer than the buffer we're being
             // asked for, scale them down to squeeze them all in
-            const int maxBlockLengthToUse = numSamples << 5;
+            const auto maxBlockLengthToUse = (int64) numSamples << 5;
 
             auto iter = incomingMessages.cbegin();
 
             if (numSourceSamples > maxBlockLengthToUse)
             {
-                startSample = numSourceSamples - maxBlockLengthToUse;
-                numSourceSamples = maxBlockLengthToUse;
+                startSample = (int) (numSourceSamples - maxBlockLengthToUse);
+                numSourceSamples = (int) maxBlockLengthToUse;
                 iter = incomingMessages.findNextSamplePosition (startSample);
             }
 
-            scale = (numSamples << 10) / numSourceSamples;
+            const auto scale = ((int64) numSamples << 10) / numSourceSamples;
 
             std::for_each (iter, incomingMessages.cend(), [&] (const MidiMessageMetadata& meta)
             {
-                const auto pos = ((meta.samplePosition - startSample) * scale) >> 10;
-                destBuffer.addEvent (meta.data, meta.numBytes, jlimit (0, numSamples - 1, pos));
+                const auto pos = (((int64) meta.samplePosition - startSample) * scale) >> 10;
+                destBuffer.addEvent (meta.data, meta.numBytes, (int) jlimit ((int64) 0, (int64) numSamples - 1, pos));
             });
         }
         else
