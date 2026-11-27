@@ -3942,9 +3942,12 @@ private:
             if (event->body.type == instance->urids.mLV2_MIDI__MidiEvent)
                 midi.addEvent (event + 1, static_cast<int> (event->body.size), static_cast<int> (event->time.frames));
 
-            if (lv2_atom_forge_is_object_type (port.getForge().get(), event->body.type))
+            if (lv2_atom_forge_is_object_type (port.getForge().get(), event->body.type)
+                && sizeof (LV2_Atom_Object_Body) <= event->body.size)
+            {
                 if (reinterpret_cast<const LV2_Atom_Object_Body*> (event + 1)->otype == instance->urids.mLV2_STATE__StateChanged)
                     updateHostDisplay (ChangeDetails{}.withNonParameterStateChanged (true));
+            }
 
             patchSetHelper.processPatchSet (event, PatchSetCallback { parameterValues });
         }
