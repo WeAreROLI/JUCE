@@ -35,6 +35,20 @@
 namespace juce
 {
 
+/** @cond */
+namespace detail
+{
+    [[noreturn]] inline void failToAllocate()
+    {
+       #if JUCE_EXCEPTIONS_DISABLED
+        std::terminate();
+       #else
+        throw std::bad_alloc();
+       #endif
+    }
+}
+/** @endcond */
+
 #if ! JUCE_EXCEPTIONS_DISABLED
 /** @cond */
 namespace HeapBlockHelper

@@ -523,7 +523,7 @@ public:
             numElementsToAdd = arrayToAddFrom.size() - startIndex;
 
         jassert (numElementsToAdd >= 0);
-        values.ensureAllocatedSize (values.size() + numElementsToAdd);
+        values.ensureAllocatedSizeForAdding (numElementsToAdd);
 
         while (--numElementsToAdd >= 0)
             values.add (createCopyIfNotNull (arrayToAddFrom.getUnchecked (startIndex++)));

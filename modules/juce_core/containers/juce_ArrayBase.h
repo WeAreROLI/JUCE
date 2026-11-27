@@ -244,8 +244,16 @@ public:
             const auto newSize = ((int64) minNumElements + minNumElements / 2 + 8) & ~(int64) 7;
             setAllocatedSize ((int) jmin (newSize, (int64) std::numeric_limits<int>::max()));
         }
+    }
 
-        jassert (numAllocated <= 0 || elements != nullptr);
+    void ensureAllocatedSizeForAdding (int numElementsToAdd)
+    {
+        const auto newNumElements = (int64) numUsed + numElementsToAdd;
+
+        if (std::numeric_limits<int>::max() < newNumElements)
+            detail::failToAllocate();
+
+        ensureAllocatedSize ((int) newNumElements);
     }
 
     void shrinkToNoMoreThan (int maxNumElements)
@@ -297,7 +305,7 @@ public:
     template <typename Type>
     void addArray (const Type* elementsToAdd, int numElementsToAdd)
     {
-        ensureAllocatedSize (numUsed + numElementsToAdd);
+        ensureAllocatedSizeForAdding (numElementsToAdd);
         addArrayInternal (elementsToAdd, numElementsToAdd);
         numUsed += numElementsToAdd;
     }
@@ -305,7 +313,7 @@ public:
     template <typename TypeToCreateFrom>
     void addArray (const std::initializer_list<TypeToCreateFrom>& items)
     {
-        ensureAllocatedSize (numUsed + (int) items.size());
+        ensureAllocatedSizeForAdding ((int) items.size());
 
         for (auto& item : items)
             new (elements + numUsed++) ElementType (item);
@@ -315,7 +323,7 @@ public:
     void addArray (const OtherArrayType& arrayToAddFrom)
     {
         jassert ((const void*) this != (const void*) &arrayToAddFrom); // can't add from our own elements!
-        ensureAllocatedSize (numUsed + (int) arrayToAddFrom.size());
+        ensureAllocatedSizeForAdding ((int) arrayToAddFrom.size());
 
         for (auto& e : arrayToAddFrom)
             addAssumingCapacityIsReady (e);
@@ -433,10 +441,16 @@ private:
         if constexpr (isTriviallyCopyable)
         {
             elements.realloc ((size_t) numElements);
+
+            if (elements == nullptr)
+                detail::failToAllocate();
         }
         else
         {
-            HeapBlock<ElementType> newElements (numElements);
+            HeapBlock<ElementType, true> newElements (numElements);
+
+            if (newElements == nullptr)
+                detail::failToAllocate();
 
             for (int i = 0; i < numUsed; ++i)
             {
@@ -451,7 +465,7 @@ private:
     //==============================================================================
     ElementType* createInsertSpace (int indexToInsertAt, int numElements)
     {
-        ensureAllocatedSize (numUsed + numElements);
+        ensureAllocatedSizeForAdding (numElements);
 
         if (! isPositiveAndBelow (indexToInsertAt, numUsed))
             return elements + numUsed;
@@ -570,7 +584,7 @@ private:
     void addImpl (Elements&&... toAdd)
     {
         (checkSourceIsNotAMember (toAdd), ...);
-        ensureAllocatedSize (numUsed + (int) sizeof... (toAdd));
+        ensureAllocatedSizeForAdding ((int) sizeof... (toAdd));
         addAssumingCapacityIsReady (std::forward<Elements> (toAdd)...);
     }
 
@@ -605,7 +619,8 @@ private:
     }
 
     //==============================================================================
-    HeapBlock<ElementType> elements;
+    // Throwing from a failed allocation leaves the existing elements in place
+    HeapBlock<ElementType, true> elements;
     int numAllocated = 0, numUsed = 0;
 
     template <class OtherElementType, class OtherCriticalSection>
