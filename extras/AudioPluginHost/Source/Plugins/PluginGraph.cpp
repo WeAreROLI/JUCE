@@ -472,9 +472,9 @@ void PluginGraph::createNodeFromXml (const XmlElement& xml)
             if (auto* state = xml.getChildByName ("STATE"))
             {
                 MemoryBlock m;
-                m.fromBase64Encoding (state->getAllSubText());
 
-                node->getProcessor()->setStateInformation (m.getData(), (int) m.getSize());
+                if (m.fromBase64Encoding (state->getAllSubText()))
+                    node->getProcessor()->setStateInformation (m.getData(), (int) m.getSize());
             }
 
             node->properties.set ("x", xml.getDoubleAttribute ("x"));
