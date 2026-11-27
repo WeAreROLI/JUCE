@@ -745,7 +745,7 @@ void String::appendCharPointer (const CharPointerType startOfTextToAppend,
         auto byteOffsetOfNull = getByteOffsetOfEnd();
         preallocateBytes ((size_t) extraBytesNeeded + byteOffsetOfNull);
 
-        auto* newStringStart = addBytesToPointer (text.getAddress(), (int) byteOffsetOfNull);
+        auto* newStringStart = addBytesToPointer (text.getAddress(), byteOffsetOfNull);
         memcpy (newStringStart, startOfTextToAppend.getAddress(), (size_t) extraBytesNeeded);
         CharPointerType (addBytesToPointer (newStringStart, extraBytesNeeded)).writeNull();
     }
@@ -1347,7 +1347,7 @@ struct StringCreationHelper
             allocatedBytes += jmax ((size_t) 8, allocatedBytes / 16);
             auto destOffset = (size_t) (((char*) dest.getAddress()) - (char*) result.getCharPointer().getAddress());
             result.preallocateBytes (allocatedBytes);
-            dest = addBytesToPointer (result.getCharPointer().getAddress(), (int) destOffset);
+            dest = addBytesToPointer (result.getCharPointer().getAddress(), destOffset);
         }
 
         dest.write (c);
