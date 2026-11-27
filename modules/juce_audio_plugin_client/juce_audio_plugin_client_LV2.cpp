@@ -831,7 +831,10 @@ public:
 
         String text (static_cast<const char*> (data), (size_t) size);
         MemoryBlock block;
-        block.fromBase64Encoding (text);
+
+        if (! block.fromBase64Encoding (text))
+            return LV2_STATE_ERR_UNKNOWN;
+
         processor->setStateInformation (block.getData(), (int) block.getSize());
 
         return LV2_STATE_SUCCESS;
