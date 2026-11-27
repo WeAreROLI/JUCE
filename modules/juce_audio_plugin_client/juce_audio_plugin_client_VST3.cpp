@@ -1601,11 +1601,13 @@ private:
         if (host == nullptr)
             return false;
 
-        Vst::String128 name;
+        Vst::String128 name{};
 
         if (host->getName (name) != kResultOk)
             return false;
 
+        // Hosts may fill the buffer with a long name, leaving no terminator
+        name[std::size (name) - 1] = 0;
         const auto hostName = toString (name);
         return hostName.contains ("Blue Cat's VST3 Host");
     }
