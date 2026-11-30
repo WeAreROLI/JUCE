@@ -230,8 +230,8 @@ public:
                                     between 0 and (getNumEntries() - 1).
         @param targetDirectory      the root folder to uncompress into
         @param overwriteFiles       whether to overwrite existing files with similarly-named ones
-        @param followSymlinks       whether to write an entry whose parent path inside the target
-                                    directory passes through a symbolic link. Links created from
+        @param followSymlinks       whether to write an entry whose parent path leads outside the
+                                    target directory through a symbolic link. Links created from
                                     the archive always resolve inside the target directory, so
                                     this only matters for links that were already present there.
         @returns success if all the files are successfully unzipped

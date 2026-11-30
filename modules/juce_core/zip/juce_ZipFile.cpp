@@ -134,34 +134,26 @@ static int64 findCentralDirectoryFileHeader (InputStream& input, int& numEntries
     return 0;
 }
 
-static bool hasSymbolicPart (const File& root, const File& f)
+// A file that couldn't be resolved isn't known to be anywhere
+static bool isSameOrChildOf (const File& resolvedFile, const File& resolvedRoot)
 {
-    jassert (root == f || f.isAChildOf (root));
-
-    for (auto p = f; p != root; p = p.getParentDirectory())
-    {
-        if (p.isSymbolicLink())
-            return true;
-    }
-
-    return false;
+    return resolvedFile != File() && (resolvedFile == resolvedRoot || resolvedFile.isAChildOf (resolvedRoot));
 }
 
-static bool symbolicLinkStaysInside (const File& root, const File& linkFile, const String& target, bool parentIsSymbolic)
+static bool symbolicLinkStaysInside (const File& resolvedRoot, const File& resolvedParent, const String& target)
 {
-    if (target.isEmpty() || File::isAbsolutePath (target))
+    if (resolvedParent == File() || target.isEmpty() || File::isAbsolutePath (target))
         return false;
 
     // A ".." is only accepted if it does not follow a named component, which another entry could
-    // have made a symbolic link, and if the path from the target directory down to the link does
-    // not pass through one
+    // have made a symbolic link
     auto seenNamedComponent = false;
 
     for (const auto& component : StringArray::fromTokens (target, File::getSeparatorString(), {}))
     {
         if (component == "..")
         {
-            if (parentIsSymbolic || seenNamedComponent)
+            if (seenNamedComponent)
                 return false;
         }
         else if (component.isNotEmpty() && component != ".")
@@ -170,8 +162,8 @@ static bool symbolicLinkStaysInside (const File& root, const File& linkFile, con
         }
     }
 
-    const auto resolved = linkFile.getParentDirectory().getChildFile (target);
-    return resolved == root || resolved.isAChildOf (root);
+    // The parent has no symbolic links left in it, so a leading ".." leads to the directory above
+    return isSameOrChildOf (resolvedParent.getChildFile (target), resolvedRoot);
 }
 
 static Result copyEntryData (InputStream& in, OutputStream& out, int64 declaredSize, const String& entryPath)
@@ -509,10 +501,12 @@ Result ZipFile::uncompressEntry (int index, const File& targetDirectory, Overwri
     if (! targetFile.isAChildOf (targetDirectory))
         return Result::fail ("Entry " + entryPath + " is outside the target directory");
 
-    const auto parentIsSymbolic = hasSymbolicPart (targetDirectory, targetFile.getParentDirectory());
+    // A symbolic link below the target directory could lead anywhere
+    const auto resolvedDirectory = targetDirectory.withSymbolicLinksResolved();
+    const auto resolvedParent = targetFile.getParentDirectory().withSymbolicLinksResolved();
 
-    if (followSymlinks == FollowSymlinks::no && parentIsSymbolic)
-        return Result::fail ("Parent directory leads through symlink for target file: " + targetFile.getFullPathName());
+    if (followSymlinks == FollowSymlinks::no && ! isSameOrChildOf (resolvedParent, resolvedDirectory))
+        return Result::fail ("Parent directory leads outside the target directory for target file: " + targetFile.getFullPathName());
 
     if (entryPath.endsWithChar ('/') || entryPath.endsWithChar ('\\'))
         return targetFile.createDirectory(); // (entry is a directory, not a file)
@@ -543,7 +537,7 @@ Result ZipFile::uncompressEntry (int index, const File& targetDirectory, Overwri
 
         const auto linkTarget = linkText.toString().replaceCharacter (L'/', File::getSeparatorChar());
 
-        if (! symbolicLinkStaysInside (targetDirectory, targetFile, linkTarget, parentIsSymbolic))
+        if (! symbolicLinkStaysInside (resolvedDirectory, resolvedParent, linkTarget))
             return Result::fail ("Symbolic link " + entryPath + " points outside the target directory");
 
         if (! File::createSymbolicLink (targetFile, linkTarget, true))
