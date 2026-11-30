@@ -622,7 +622,12 @@ public:
 
     void run (uint32_t numSteps)
     {
-        // If this is hit, the host is trying to process more samples than it told us to prepare
+        if ((uint32_t) std::numeric_limits<int>::max() < numSteps)
+        {
+            jassertfalse;
+            return;
+        }
+
         jassert (static_cast<int> (numSteps) <= processor->getBlockSize());
 
         midi.clear();
@@ -1550,16 +1555,17 @@ LV2_SYMBOL_EXPORT const LV2_Descriptor* lv2_descriptor (uint32_t index)
 
             const lv2_shared::NumericAtomParser parser { *mapFeature };
             const auto blockLengthUrid = mapFeature->map (mapFeature->handle, LV2_BUF_SIZE__maxBlockLength);
-            const auto blockSize = parser.parseNumericOption<int64_t> (findMatchingOption (options, blockLengthUrid));
+            const auto blockSize = parser.parseNumericOption<double> (findMatchingOption (options, blockLengthUrid));
 
-            if (! blockSize.has_value())
+            // The comparisons are made before converting, as the option may hold any floating point value
+            if (! blockSize.has_value() || ! (1.0 <= *blockSize && *blockSize <= (double) std::numeric_limits<int>::max()))
             {
-                // The host doesn't specify a maximum block size
+                // The host doesn't specify a valid maximum block size
                 jassertfalse;
                 return nullptr;
             }
 
-            return new LV2PluginInstance { sampleRate, *blockSize, pathToBundle, *mapFeature };
+            return new LV2PluginInstance { sampleRate, (int64_t) *blockSize, pathToBundle, *mapFeature };
         },
         [] (LV2_Handle instance, uint32_t port, void* data)
         {
