@@ -516,7 +516,9 @@ Result ZipFile::uncompressEntry (int index, const File& targetDirectory, Overwri
     if (in == nullptr)
         return Result::fail ("Failed to open the zip file for reading");
 
-    if (targetFile.exists())
+    // A symbolic link that points at nothing doesn't count as existing, but writing to it would
+    // create the file that it points at
+    if (targetFile.exists() || targetFile.isSymbolicLink())
     {
         if (overwriteFiles == OverwriteFiles::no)
             return Result::ok();
@@ -971,6 +973,21 @@ struct ZIPTests final : public UnitTest
             expect (! directory.exists());
             expect (directoryZip.uncompressEntry (0, linked, ZipFile::OverwriteFiles::no, ZipFile::FollowSymlinks::yes).wasOk());
             expect (directory.isDirectory());
+
+            // Nor may an entry create the file that a link points at, even when links are followed
+            const auto created = outside.getChildFile ("created.txt");
+            const auto dangling = linked.getChildFile ("dangling.txt");
+            expect (File::createSymbolicLink (dangling, created.getFullPathName(), false));
+
+            const auto danglingData = createZipMemoryBlock ({ dangling.getFileName() });
+            MemoryInputStream danglingStream (danglingData, false);
+            ZipFile danglingZip (danglingStream);
+            expectEquals (danglingZip.getNumEntries(), 1);
+            expect (danglingZip.uncompressEntry (0, linked, ZipFile::OverwriteFiles::no, ZipFile::FollowSymlinks::yes).wasOk());
+            expect (dangling.isSymbolicLink());
+            expect (danglingZip.uncompressEntry (0, linked, ZipFile::OverwriteFiles::yes, ZipFile::FollowSymlinks::yes).wasOk());
+            expect (dangling.existsAsFile() && ! dangling.isSymbolicLink());
+            expect (! created.exists());
 
             expect (outside.deleteRecursively());
             expect (linked.deleteRecursively());
