@@ -1032,6 +1032,34 @@ File File::getLinkedTarget() const
 }
 #endif
 
+File File::withSymbolicLinksResolved() const
+{
+    // Only the part of the path that exists can be resolved
+    auto existing = *this;
+
+    while (! existing.exists())
+    {
+        const auto parent = existing.getParentDirectory();
+
+        // A link that leads nowhere is still followed when a file is created through it
+        if (existing.isSymbolicLink() || parent == existing)
+            return {};
+
+        existing = parent;
+    }
+
+    const auto resolved = existing.getResolvedPathInternal();
+
+    if (resolved.isEmpty())
+        return {};
+
+    const auto missing = fullPath.substring (existing.fullPath.length())
+                                 .trimCharactersAtStart (getSeparatorString());
+
+    return missing.isEmpty() ? File (resolved)
+                             : File (addTrailingSeparator (resolved) + missing);
+}
+
 //==============================================================================
 #if JUCE_ALLOW_STATIC_NULL_VARIABLES
 

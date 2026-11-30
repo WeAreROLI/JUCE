@@ -1100,6 +1100,44 @@ public:
     */
     File getLinkedTarget() const;
 
+    /** Returns the location that this path leads to after following every symbolic
+        link in it.
+
+        Unlike getLinkedTarget(), this follows links in the directories that lead to
+        the file as well as a link at the file itself, and carries on until there are
+        no links left to follow.
+
+        Any parts at the end of the path that don't exist yet are kept unchanged, so
+        this can also be used to find out where a new file would be created.
+
+        If the path can't be resolved then a default-constructed File is returned.
+        This happens when a link in the path points to something that doesn't exist,
+        or when the links form a loop.
+
+        The result may name the location in a different way to the original path, even
+        when there are no links in it. For example, on Windows a path on a mapped
+        network drive is returned as a path on the network share. For that reason a
+        resolved path should only be compared with other resolved paths.
+
+        This is useful for checking that a path from an untrusted source stays inside
+        a particular directory, because isAChildOf() only compares the text of the
+        paths that it is given:
+
+        @code
+        const auto root = directory.withSymbolicLinksResolved();
+        const auto file = directory.getChildFile (untrustedPath).withSymbolicLinksResolved();
+
+        if (file.isAChildOf (root))
+            ...
+        @endcode
+
+        Bear in mind that the links may be changed by another process between making
+        this check and opening the file.
+
+        @see getLinkedTarget, isSymbolicLink, isAChildOf
+    */
+    File withSymbolicLinksResolved() const;
+
     /** Create a symbolic link to a native path and return a boolean to indicate success.
 
         Use this method if you want to create a link to a relative path or a special native
@@ -1198,6 +1236,7 @@ private:
     void getFileTimesInternal (int64& m, int64& a, int64& c) const;
     bool setFileReadOnlyInternal (bool) const;
     bool setFileExecutableInternal (bool) const;
+    String getResolvedPathInternal() const;
 };
 
 } // namespace juce

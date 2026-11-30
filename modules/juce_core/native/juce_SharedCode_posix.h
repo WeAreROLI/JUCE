@@ -411,6 +411,21 @@ bool File::deleteFile() const
     return remove (fullPath.toUTF8()) == 0;
 }
 
+String File::getResolvedPathInternal() const
+{
+    struct Free
+    {
+        void operator() (char* p) const { std::free (p); }
+    };
+
+    const std::unique_ptr<char, Free> resolved { realpath (fullPath.toRawUTF8(), nullptr) };
+
+    if (resolved == nullptr)
+        return {};
+
+    return CharPointer_UTF8 (resolved.get());
+}
+
 bool File::moveInternal (const File& dest) const
 {
     if (rename (fullPath.toUTF8(), dest.getFullPathName().toUTF8()) == 0)

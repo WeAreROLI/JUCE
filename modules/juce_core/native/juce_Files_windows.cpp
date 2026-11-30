@@ -966,6 +966,43 @@ File File::getLinkedTarget() const
     return *this;
 }
 
+String File::getResolvedPathInternal() const
+{
+    auto* h = CreateFile (fullPath.toWideCharPointer(),
+                          0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                          OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+
+    if (h == INVALID_HANDLE_VALUE)
+        return {};
+
+    const ScopeGuard scope { [&] { CloseHandle (h); } };
+
+    constexpr DWORD flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
+    const auto requiredSize = GetFinalPathNameByHandle (h, nullptr, 0, flags);
+
+    if (requiredSize == 0)
+        return {};
+
+    std::vector<WCHAR> buffer (requiredSize + 1, 0);
+
+    if (GetFinalPathNameByHandle (h, buffer.data(), requiredSize, flags) == 0)
+        return {};
+
+    const String path (buffer.data());
+
+    // The path is returned in its extended-length form
+    static constexpr const char* sharePrefix = R"(\\?\UNC\)";
+    static constexpr const char* prefix = R"(\\?\)";
+
+    if (path.startsWith (sharePrefix))
+        return R"(\\)" + path.substring (StringRef (sharePrefix).length());
+
+    if (path.startsWith (prefix))
+        return path.substring (StringRef (prefix).length());
+
+    return path;
+}
+
 bool File::createShortcut (const String& description, const File& linkFileToCreate) const
 {
     linkFileToCreate.deleteFile();
