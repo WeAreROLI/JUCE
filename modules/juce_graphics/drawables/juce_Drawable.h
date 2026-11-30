@@ -134,6 +134,9 @@ public:
 
         The data could be an image that the ImageFileFormat class understands, or it
         could be SVG.
+
+        Any references to external image files in SVG data will be ignored, as
+        described for createFromSVGString().
     */
     static std::unique_ptr<Drawable> createFromImageData (const void* data, size_t numBytes);
 
@@ -141,6 +144,9 @@ public:
 
         The data could be an image that the ImageFileFormat class understands, or it
         could be SVG.
+
+        Any references to external image files in SVG data will be ignored, as
+        described for createFromSVGString().
     */
     static std::unique_ptr<Drawable> createFromImageDataStream (InputStream& dataSource);
 
@@ -148,6 +154,9 @@ public:
 
         The data could be an image that the ImageFileFormat class understands, or it
         could be SVG.
+
+        Any references to external image files in an SVG file will be handled as
+        described for createFromSVGFile().
     */
     static std::unique_ptr<Drawable> createFromImageFile (const File& file);
 
@@ -159,13 +168,24 @@ public:
         SVG is a pretty large and complex spec, and this doesn't aim to be a full
         implementation, but it can return the basic vector objects.
 
-        Any references to references to external image files will be relative to
-        the parent directory of the file passed.
+        Any references to external image files will be relative to the parent
+        directory of the file passed. Only images in that directory, or in a
+        directory below it, will be loaded. References to files anywhere else,
+        including references that lead elsewhere through a symbolic link, will
+        be ignored.
+
+        An SVG file from an untrusted source can show any image that is stored in
+        or below its directory. To avoid that, load the document with
+        createFromSVGString(), which never loads image files.
     */
     static std::unique_ptr<Drawable> createFromSVGFile (const File& svgFile);
 
     /** Attempts to parse an SVG (Scalable Vector Graphics) document from a string,
         and to turn this into a Drawable tree.
+
+        Any references to external image files will be ignored, so only images
+        that are embedded in the document will be loaded. Use createFromSVGFile()
+        for documents that refer to image files.
     */
     static std::unique_ptr<DrawableComposite> createFromSVGString (const String& svgString);
 

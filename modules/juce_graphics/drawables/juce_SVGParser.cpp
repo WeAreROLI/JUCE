@@ -39,11 +39,6 @@
 namespace juce
 {
 
-std::unique_ptr<Drawable> Drawable::createFromSVGFile (const File& svgFile)
-{
-    return createFromSVGString (svgFile.loadFileAsString());
-}
-
 Path Drawable::parseSVGPath (const String& svgPath)
 {
     const auto svgString = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=" + svgPath.quoted() + " /></svg>";
@@ -676,9 +671,11 @@ public:
 
 }
 
-std::unique_ptr<DrawableComposite> Drawable::createFromSVGString (const String& svgString)
+static std::unique_ptr<DrawableComposite> createDrawableFromSVG (const String& svgString,
+                                                                 lunasvg::Document::ImageLoader imageLoader)
 {
-    const auto document = lunasvg::Document::loadFromData (svgString.toStdString());
+    const auto svg = svgString.toStdString();
+    const auto document = lunasvg::Document::loadFromData (svg.data(), svg.size(), std::move (imageLoader));
 
     if (document == nullptr)
         return {};
@@ -688,6 +685,42 @@ std::unique_ptr<DrawableComposite> Drawable::createFromSVGString (const String& 
     document->renderToCanvas (canvas, lunasvg::Matrix());
 
     return canvas->release();
+}
+
+std::unique_ptr<Drawable> Drawable::createFromSVGFile (const File& svgFile)
+{
+    const auto directory = svgFile.getParentDirectory().withSymbolicLinksResolved();
+
+    return createDrawableFromSVG (svgFile.loadFileAsString(), [directory] (const std::string& href) -> lunasvg::Bitmap
+    {
+        // Without a directory there's nowhere to load image files from
+        if (directory == File())
+            return {};
+
+        const auto imageFile = directory.getChildFile (String (href)).withSymbolicLinksResolved();
+
+        // The document is only trusted to choose images from the directory that holds it. Symbolic
+        // links are followed before comparing the locations, as a link could lead anywhere.
+        if (! imageFile.isAChildOf (directory))
+            return {};
+
+        // A device or a pipe reports no size, and reading from one may never return
+        if (imageFile.getSize() == 0)
+            return {};
+
+        MemoryBlock data;
+
+        if (! imageFile.loadFileAsData (data) || (size_t) std::numeric_limits<int>::max() < data.getSize())
+            return {};
+
+        return juce_plutovg_surface_load_from_image_data (data.getData(), (int) data.getSize());
+    });
+}
+
+std::unique_ptr<DrawableComposite> Drawable::createFromSVGString (const String& svgString)
+{
+    // There is no directory to resolve references to image files against
+    return createDrawableFromSVG (svgString, nullptr);
 }
 
 //==============================================================================
@@ -700,8 +733,128 @@ struct SvgParserTests final : public UnitTest
     {
     }
 
+    static const DrawableImage* findImage (const Drawable& drawable)
+    {
+        if (auto* image = dynamic_cast<const DrawableImage*> (&drawable))
+            return image;
+
+        if (auto* composite = dynamic_cast<const DrawableComposite*> (&drawable))
+            for (int i = 0; i < composite->getNumChildren(); ++i)
+                if (auto* image = findImage (composite->getChild (i)))
+                    return image;
+
+        return nullptr;
+    }
+
+    static bool loadsImage (const Drawable* drawable)
+    {
+        if (drawable == nullptr)
+            return false;
+
+        auto* image = findImage (*drawable);
+        return image != nullptr && image->getImage().getPixelAt (0, 0) == Colours::red;
+    }
+
+    static String getSvgWithImage (const String& href)
+    {
+        const auto size = " width=" + String (imageSize).quoted() + " height=" + String (imageSize).quoted();
+
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\"" + size + ">"
+               "<image" + size + " href=" + href.quoted() + "/></svg>";
+    }
+
+    static MemoryBlock getPngData()
+    {
+        Image image { Image::ARGB, imageSize, imageSize, true };
+        image.clear (image.getBounds(), Colours::red);
+
+        MemoryOutputStream stream;
+        PNGImageFormat{}.writeImageToStream (image, stream);
+        return stream.getMemoryBlock();
+    }
+
     void runTest() override
     {
+        testCase ("An SVG file only loads image files from the directory that holds it", [this]
+        {
+            const auto outerDirectory = File::createTempFile ({});
+            const auto innerDirectory = outerDirectory.getChildFile ("svg");
+            const ScopeGuard deleteDirectories { [&] { outerDirectory.deleteRecursively(); } };
+
+            const auto innerImage = innerDirectory.getChildFile ("images").getChildFile ("inner.png");
+            const auto outerImage = outerDirectory.getChildFile ("outer.png");
+            const auto siblingImage = outerDirectory.getChildFile ("svg2").getChildFile ("sibling.png");
+            const auto pngData = getPngData();
+
+            for (const auto& file : { innerImage, outerImage, siblingImage })
+            {
+                expect (file.getParentDirectory().createDirectory().wasOk());
+                expect (file.replaceWithData (pngData.getData(), pngData.getSize()));
+            }
+
+            const auto loadsImageFromFile = [&] (const String& href)
+            {
+                const auto svgFile = innerDirectory.getChildFile ("test.svg");
+                expect (svgFile.replaceWithText (getSvgWithImage (href)));
+
+                const auto result = loadsImage (Drawable::createFromSVGFile (svgFile).get());
+                expect (loadsImage (Drawable::createFromImageFile (svgFile).get()) == result);
+                return result;
+            };
+
+            expect (loadsImageFromFile ("images/inner.png"));
+            expect (loadsImageFromFile (innerImage.getFullPathName()));
+
+            expect (! loadsImageFromFile ("../outer.png"));
+            expect (! loadsImageFromFile ("images/../../outer.png"));
+            expect (! loadsImageFromFile ("../svg2/sibling.png"));
+            expect (! loadsImageFromFile (outerImage.getFullPathName()));
+
+           #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+            expect (File::createSymbolicLink (innerDirectory.getChildFile ("linkToOuter.png"), "../outer.png", false));
+            expect (File::createSymbolicLink (innerDirectory.getChildFile ("linkToInner.png"), "images/inner.png", false));
+            expect (File::createSymbolicLink (innerDirectory.getChildFile ("linkToSibling"), "../svg2", false));
+
+            expect (! loadsImageFromFile ("linkToOuter.png"));
+            expect (loadsImageFromFile ("linkToInner.png"));
+            expect (! loadsImageFromFile ("linkToSibling/sibling.png"));
+           #endif
+        });
+
+        testCase ("An SVG string only loads embedded images", [this]
+        {
+            const TemporaryFile imageFile { ".png" };
+            const auto pngData = getPngData();
+
+            expect (imageFile.getFile().replaceWithData (pngData.getData(), pngData.getSize()));
+
+            const auto loadsImageFromString = [&] (const String& href)
+            {
+                const auto svg = getSvgWithImage (href);
+
+                const auto result = loadsImage (Drawable::createFromSVGString (svg).get());
+                expect (loadsImage (Drawable::createFromImageData (svg.toRawUTF8(), svg.getNumBytesAsUTF8()).get()) == result);
+                return result;
+            };
+
+            expect (loadsImageFromString ("data:image/png;base64," + Base64::toBase64 (pngData.getData(), pngData.getSize())));
+            expect (! loadsImageFromString (imageFile.getFile().getFullPathName()));
+        });
+
+        testCase ("An image file that isn't SVG is loaded as an image", [this]
+        {
+            const TemporaryFile imageFile { ".png" };
+            const TemporaryFile textFile { ".txt" };
+            const auto pngData = getPngData();
+
+            expect (imageFile.getFile().replaceWithData (pngData.getData(), pngData.getSize()));
+            expect (textFile.getFile().replaceWithText ("This is neither an image nor SVG"));
+
+            expect (loadsImage (Drawable::createFromImageFile (imageFile.getFile()).get()));
+            expect (Drawable::createFromImageFile (textFile.getFile()) == nullptr);
+            expect (Drawable::createFromImageFile (File()) == nullptr);
+        });
+
         testCase ("Path parsing regression test", [this]
         {
             const auto juceLogoSvgPathString =
@@ -867,6 +1020,8 @@ struct SvgParserTests final : public UnitTest
             expect (Drawable::parseSVGPath (juceLogoSvgPathString).toString() == juceLogoPathString);
         });
     }
+
+    static constexpr auto imageSize = 4;
 };
 
 static SvgParserTests svgParserTests;

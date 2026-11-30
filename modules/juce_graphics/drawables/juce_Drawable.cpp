@@ -146,12 +146,11 @@ std::unique_ptr<Drawable> Drawable::createFromImageDataStream (InputStream& data
 
 std::unique_ptr<Drawable> Drawable::createFromImageFile (const File& file)
 {
-    FileInputStream fin (file);
+    if (const auto image = ImageFileFormat::loadFrom (file); image.isValid())
+        return std::make_unique<DrawableImage> (image);
 
-    if (fin.openedOk())
-        return createFromImageDataStream (fin);
-
-    return {};
+    // An SVG document is loaded from its file, so that the image files it refers to can be found
+    return createFromSVGFile (file);
 }
 
 Rectangle<float> Drawable::getDrawableBounds() const
