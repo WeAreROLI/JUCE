@@ -151,7 +151,9 @@
     <ClCompile Include="..\..\Source\Demos\DemoPIPs1.cpp">
       <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
-    <ClCompile Include="..\..\Source\Demos\DemoPIPs2.cpp"/>
+    <ClCompile Include="..\..\Source\Demos\DemoPIPs2.cpp">
+      <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Demos\JUCEDemos.cpp"/>
     <ClCompile Include="..\..\Source\UI\DemoContentComponent.cpp"/>
     <ClCompile Include="..\..\Source\UI\MainComponent.cpp"/>
