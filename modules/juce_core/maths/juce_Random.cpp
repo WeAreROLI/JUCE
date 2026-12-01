@@ -285,9 +285,10 @@ private:
             int numInvocations;
         };
 
+        FastWaitableEvent start;
+
         std::vector<std::unique_ptr<InvokerThread>> threads;
         threads.reserve ((size_t) numberOfThreads);
-        FastWaitableEvent start;
 
         for (int i = numberOfThreads; --i >= 0;)
             threads.push_back (std::make_unique<InvokerThread> (functionToInvoke, start, numberOfInvocationsPerThread));
