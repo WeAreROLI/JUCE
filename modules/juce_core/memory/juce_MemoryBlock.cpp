@@ -384,7 +384,7 @@ String MemoryBlock::toBase64Encoding() const
 
     String destString ((unsigned int) size); // store the length, followed by a '.', and then the data
     auto initialLen = destString.length();
-    destString.preallocateBytes ((size_t) initialLen * sizeof (String::CharPointerType::CharType) + 2 + numChars);
+    destString.preallocateBytes (((size_t) initialLen + 1 + numChars) * sizeof (String::CharPointerType::CharType));
 
     auto d = destString.getCharPointer();
     d += initialLen;
@@ -504,6 +504,19 @@ public:
                 expect (decoded.fromBase64Encoding (original.toBase64Encoding()));
                 expect (decoded == original);
             }
+        });
+
+        testCase ("Text appended to a Base64 encoding follows the whole encoding", [&]
+        {
+            const auto numBytes = 100;
+            const auto numSixBitGroups = (numBytes * 8 + 5) / 6;
+
+            // A group of six zero bits is written as '.'
+            const MemoryBlock zeros { (size_t) numBytes, true };
+            const auto expected = String (numBytes) + "." + String::repeatedString (".", numSixBitGroups);
+
+            expectEquals (zeros.toBase64Encoding(), expected);
+            expectEquals (zeros.toBase64Encoding() + "!", expected + "!");
         });
 
         testCase ("fromBase64Encoding rejects a size that the text can't hold", [&]
