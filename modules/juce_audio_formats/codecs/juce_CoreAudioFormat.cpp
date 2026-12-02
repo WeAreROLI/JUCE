@@ -405,7 +405,11 @@ public:
                     status = AudioFileGetProperty (audioFileID, kAudioFilePropertyChannelLayout,
                                                    &sizeOfLayout, caLayout.get());
 
-                    if (status == noErr)
+                    const auto couldBeLayoutOfFile = status == noErr
+                                                     && (caLayout->mChannelLayoutTag != kAudioChannelLayoutTag_UseChannelDescriptions
+                                                         || caLayout->mNumberChannelDescriptions == numChannels);
+
+                    if (couldBeLayoutOfFile)
                     {
                         auto fileLayout = CoreAudioLayouts::fromCoreAudio (*caLayout.get());
 
@@ -719,6 +723,52 @@ public:
                 expect (CoreAudioLayouts::toCoreAudio (tagEntry.equivalentChannelSet) == tagEntry.tag,
                         "Incorrect reverse conversion for tag \"" + String (tagEntry.name) + "\"");
             }
+        }
+
+        {
+            beginTest ("Channel descriptions that repeat a channel are made up with discrete channels");
+
+            using Channels = Array<AudioChannelSet::ChannelType>;
+
+            const auto getChannels = [] (const std::vector<AudioChannelLabel>& labels)
+            {
+                HeapBlock<AudioChannelLayout> layout;
+                layout.calloc (1, sizeof (AudioChannelLayout) + labels.size() * sizeof (AudioChannelDescription));
+                layout->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
+                layout->mNumberChannelDescriptions = (UInt32) labels.size();
+
+                for (const auto [i, label] : enumerate (labels))
+                    layout->mChannelDescriptions[i].mChannelLabel = label;
+
+                return CoreAudioLayouts::getCoreAudioLayoutChannels (*layout);
+            };
+
+            const auto discreteChannel = [] (int index)
+            {
+                return static_cast<AudioChannelSet::ChannelType> (AudioChannelSet::discreteChannel0 + index);
+            };
+
+            expect (getChannels ({}).isEmpty());
+
+            expect (getChannels ({ kAudioChannelLabel_Right, kAudioChannelLabel_Left })
+                      == Channels { AudioChannelSet::right, AudioChannelSet::left });
+
+            expect (getChannels ({ kAudioChannelLabel_Left, kAudioChannelLabel_Left, kAudioChannelLabel_Right })
+                      == Channels { AudioChannelSet::left, AudioChannelSet::right, discreteChannel (0) });
+
+            // The channels that are added skip the discrete ones that the layout already has.
+            expect (getChannels ({ kAudioChannelLabel_Left, kAudioChannelLabel_Discrete_0, kAudioChannelLabel_Left,
+                                   kAudioChannelLabel_Discrete_0 + 2, kAudioChannelLabel_Left })
+                      == Channels { AudioChannelSet::left, discreteChannel (0), discreteChannel (2),
+                                    discreteChannel (1), discreteChannel (3) });
+
+            const auto numRepeats = 5000;
+            const auto repeated = getChannels (std::vector<AudioChannelLabel> ((size_t) numRepeats, kAudioChannelLabel_Left));
+
+            expect (repeated.size() == numRepeats);
+            expect (repeated.getFirst() == AudioChannelSet::left);
+            expect (repeated[1] == discreteChannel (0));
+            expect (repeated.getLast() == discreteChannel (numRepeats - 2));
         }
     }
 

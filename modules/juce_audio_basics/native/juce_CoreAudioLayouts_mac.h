@@ -237,16 +237,26 @@ public:
             case kAudioChannelLayoutTag_UseChannelDescriptions:
             {
                 Array<AudioChannelSet::ChannelType> channels;
+                BigInteger channelsAdded;
+
+                const auto addIfNotAlreadyThere = [&] (AudioChannelSet::ChannelType channel)
+                {
+                    if (channelsAdded[channel])
+                        return;
+
+                    channelsAdded.setBit (channel);
+                    channels.add (channel);
+                };
 
                 for (UInt32 i = 0; i < layout.mNumberChannelDescriptions; ++i)
-                    channels.addIfNotAlreadyThere (getChannelTypeFromAudioChannelLabel (layout.mChannelDescriptions[i].mChannelLabel));
+                    addIfNotAlreadyThere (getChannelTypeFromAudioChannelLabel (layout.mChannelDescriptions[i].mChannelLabel));
 
                // Suppressing clang-analyzer-optin.core.EnumCastOutOfRange
                #ifndef __clang_analyzer__
                 // different speaker mappings may point to the same JUCE speaker so fill up
                 // this array with discrete channels
                 for (int j = 0; channels.size() < static_cast<int> (layout.mNumberChannelDescriptions); ++j)
-                    channels.addIfNotAlreadyThere (static_cast<AudioChannelSet::ChannelType> (AudioChannelSet::discreteChannel0 + j));
+                    addIfNotAlreadyThere (static_cast<AudioChannelSet::ChannelType> (AudioChannelSet::discreteChannel0 + j));
                #endif
 
                 return channels;
