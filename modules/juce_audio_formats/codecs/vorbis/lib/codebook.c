@@ -143,6 +143,11 @@ int vorbis_staticbook_pack(const static_codebook *c,oggpack_buffer *opb){
   return(0);
 }
 
+// JUCE CHANGE STARTS HERE
+/* The largest number of entries accepted in a codebook when decoding */
+#define JUCE_VORBIS_MAX_CODEBOOK_ENTRIES 65536
+// JUCE CHANGE ENDS HERE
+
 /* unpacks a codebook from the packet buffer into the codebook struct,
    readies the codebook auxiliary structures for decode *************/
 static_codebook *vorbis_staticbook_unpack(oggpack_buffer *opb){
@@ -159,6 +164,13 @@ static_codebook *vorbis_staticbook_unpack(oggpack_buffer *opb){
   if(s->entries==-1)goto _eofout;
 
   if(ov_ilog(s->dim)+ov_ilog(s->entries)>24)goto _eofout;
+
+  // JUCE CHANGE STARTS HERE
+  /* A few bytes of setup header can declare a codebook with millions of
+     entries, and the memory and time needed to build its decode tables grow
+     with that number. The books written by encoders are far smaller. */
+  if(s->entries>JUCE_VORBIS_MAX_CODEBOOK_ENTRIES)goto _eofout;
+  // JUCE CHANGE ENDS HERE
 
   /* codeword ordering.... length ordered or unordered? */
   switch((int)oggpack_read(opb,1)){

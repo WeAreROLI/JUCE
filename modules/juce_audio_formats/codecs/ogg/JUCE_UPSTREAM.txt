@@ -6,3 +6,16 @@ files listed in it verbatim, rewrites their '#include <ogg/...>' lines as
 paths relative to the including file (JUCE modules have no include
 directories), and generates include/ogg/config_types.h from upstream's
 config_types.h.in using the <stdint.h> types.
+
+src/framing.c also differs from the release in one function:
+
+- ogg_stream_pagein is changed in two places, each marked with "JUCE CHANGE
+  STARTS HERE" and "JUCE CHANGE ENDS HERE" comments. It rejects a page whose
+  segment table does not add up to the length of its body, and it never
+  subtracts more returned body data than the stream holds. Without these, a
+  page whose header and body disagree left the stream's segment table and
+  body data out of step, the packets returned next extended past the end of
+  the body data, and the following call passed a negative size to memmove.
+  ogg_sync_pageout never produces such a page; libvorbisfile 1.3.7 could pass
+  one in after a seek (see ../vorbis/JUCE_UPSTREAM.txt). There is no upstream
+  change for this.

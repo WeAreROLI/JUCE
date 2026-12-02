@@ -7,12 +7,110 @@ libvorbisfile and the headers they include, and include/vorbis/ holds the
 public headers. juce_audio_formats_vorbis.c compiles them as C. libogg, which
 these sources depend on, is vendored separately in ../ogg.
 
-The sources differ from the release in three ways:
+1.3.7 is the latest release. The sources differ from it in the ways listed
+below. Upstream commits are named by their hash in
+https://gitlab.xiph.org/xiph/vorbis, which the GitHub repository mirrors, and
+"main" and "not merged" describe upstream on 2026-12-02.
+
+Build changes
+-------------
 
 - '#include' lines are rewritten as paths relative to the including file,
   because JUCE modules have no include directories.
 - The condition in lib/os.h that selects the SSE2 implementation of
   vorbis_ftoi excludes ARM64EC targets. This is upstream commit 68a7fc2246,
-  which is not in a release yet.
-- ov_pcm_seek_page in lib/vorbisfile.c is changed in two places, each marked
-  with "JUCE CHANGE STARTS HERE" and "JUCE CHANGE ENDS HERE" comments.
+  which is on main.
+
+Fixes taken from upstream
+-------------------------
+
+None of these is in a release.
+
+- lib/vorbisfile.c, ov_pcm_seek_page: commit 1b75110b, "[vorbisfile] Fix
+  use-after-free in ov_pcm_page_seek", which is on main. When the bisection
+  found no page before the target, the function went on to use the last page
+  it had read, which a later read could have moved or freed, and which was
+  not necessarily the first page of the link. It now records the offset of
+  the last page it read and rereads the first page. Two lines of this commit
+  are changed here; see "JUCE changes" below.
+
+- lib/vorbisfile.c: the three commits of merge request 52,
+  https://gitlab.xiph.org/xiph/vorbis/-/merge_requests/52, which is not
+  merged:
+
+  - 5656446c, "[vorbisfile] Don't look up an unknown position in
+    ov_time_tell". ov_time_tell returns OV_FALSE while the position is
+    unknown, as after a failed seek, instead of reading vf->vi[-1]. This is
+    CVE-2026-137078.
+  - af053e47, "[vorbisfile] Fail ov_pcm_seek_page when no page to restart
+    from". When the walk back from the page that the bisection found reaches
+    the start of the link's data without finding a page to restart decoding
+    from, the seek fails with OV_EBADLINK. It used to read the granule
+    position of a packet that was never filled in, and could then loop
+    forever.
+  - ff2215d4, "[vorbisfile] Fill the whole lap in _ov_getlap". _ov_getlap no
+    longer passes a negative count from vorbis_synthesis_lapout to memcpy,
+    zero-fills with the right size, and leaves no part of the lap unwritten.
+    This is CVE-2026-137079.
+
+- lib/sharedbook.c, vorbis_book_init_decode: commits 28965ede, "Replace
+  alloca with _ogg_malloc in vorbis_book_init_decode", and a629068d, "Check
+  return values of _ogg_malloc/_ogg_calloc in vorbis_book_init_decode", which
+  are on main. The two scratch arrays sized by the number of codebook entries
+  are allocated on the heap instead of the stack, and every allocation in the
+  function is checked.
+
+- lib/res0.c, res0_unpack: commit a123654e, "Reject residue stage books with
+  dimension 0", from merge request 51,
+  https://gitlab.xiph.org/xiph/vorbis/-/merge_requests/51, which is not
+  merged. The vector decoders divide by the dimension of a stage book. The
+  line is adapted, because upstream's main keeps the decode books in
+  ci->decbooks and 1.3.7 keeps them in ci->book_param.
+
+- lib/block.c, _vds_shared_init: the change to the abort_books path from
+  commit ec9ca811, "Separate out the decode codebook struct", which is on
+  main, adapted to 1.3.7's ci->fullbooks. When a codebook fails to
+  initialise, the decode books built so far are cleared and freed. They used
+  to be left in place half built, so the next attempt to decode skipped their
+  initialisation and used books whose dimension was 0, which divided by zero
+  in the residue decoders. The rest of that commit is a restructuring and is
+  not applied.
+
+JUCE changes
+------------
+
+Each is marked with "JUCE CHANGE STARTS HERE" and "JUCE CHANGE ENDS HERE"
+comments, and none has an upstream equivalent.
+
+- lib/vorbisfile.c, ov_pcm_seek_page: when the seek position is less than the
+  offset of the link's data, the bisection begins at the seek position, and
+  the test for the search target lying before the first granule position
+  compares against that starting point. These two changes date from the
+  update of the bundled copy to 1.3.7 in 2020.
+
+- lib/vorbisfile.c, ov_pcm_seek_page: commit 1b75110b rereads the first page
+  of the link only if(got_page!=begin), and from begin. Here it is always
+  reread, and from vf->dataoffsets[link]. It is always reread because a later
+  read that returns no page of the link can move or free the data behind the
+  page without changing got_page. It is read from vf->dataoffsets[link]
+  because the change above can leave begin at an offset inside an earlier
+  link, where the reread found a page of the wrong link.
+
+- lib/vorbisfile.c, _bisect_forward_serialno: the search for the links of a
+  chained stream loops where upstream recurses. Upstream's function calls
+  itself once for each link, so a file made of a few thousand short links
+  overflowed the stack while it was being opened. The body of upstream's
+  function is now _juce_bisect_forward_serialno, which keeps what it learns
+  about each link in a heap-allocated array until it has found the last one,
+  and then fills in the link tables in the order upstream does. The function
+  with upstream's name calls it, and frees the links found so far if the
+  search fails, which upstream leaked.
+
+- lib/codebook.c, vorbis_staticbook_unpack: a codebook of more than
+  JUCE_VORBIS_MAX_CODEBOOK_ENTRIES (65536) entries is rejected. A few bytes of
+  setup header can declare a book of millions of entries, and a stream can
+  hold 256 books, each of which costs memory and time in proportion to its
+  entries to prepare for decoding. The largest book in libvorbis's own encoder has
+  6561 entries.
+
+The fix for a related fault in libogg is described in ../ogg/JUCE_UPSTREAM.txt.

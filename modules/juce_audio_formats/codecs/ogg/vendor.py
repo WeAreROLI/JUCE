@@ -4,8 +4,9 @@
 To update libogg, bump VERSION and run this script. It replaces everything in
 this directory except the script itself with a fresh copy of the upstream
 release, rewrites the sources' includes for the JUCE include model (no -I
-directories), and generates the config_types.h that upstream's
-configure/cmake run would produce. Needs git and Python 3.10+.
+directories), generates the config_types.h that upstream's configure/cmake
+run would produce, and applies the changes in PATCHES. Needs git and
+Python 3.10+.
 """
 
 import os
@@ -18,7 +19,7 @@ from pathlib import Path
 VERSION = "1.3.6"
 REPO = "https://github.com/xiph/ogg.git"
 
-# Copied verbatim from the upstream tree.
+# Copied from the upstream tree.
 FILES = [
     "COPYING",
     "include/ogg/ogg.h",
@@ -41,14 +42,69 @@ CONFIG_TYPES = {
     "USIZE64": "uint64_t",
 }
 
+# Changes made to the upstream sources, as (file, upstream text, replacement).
+# Each upstream text must occur exactly once in its file, so that an update
+# which changes the surrounding code fails here instead of dropping the change.
+# Describe every entry in UPSTREAM_NOTE.
+PATCHES = [
+    (
+        "src/framing.c",
+        """  /* clean up 'returned data' */
+  {
+    long lr=os->lacing_returned;
+    long br=os->body_returned;
+
+""",
+        """  // JUCE CHANGE STARTS HERE
+  /* A page whose segment table does not add up to its body would leave the
+     stream's segment table and body data out of step, and the packets
+     returned afterwards would extend past the end of the body data. */
+  {
+    long total=0;
+    int i;
+
+    if(og->header_len!=27+segments) return -1;
+    for(i=0;i<segments;i++) total+=header[27+i];
+    if(total!=bodysize) return -1;
+  }
+  // JUCE CHANGE ENDS HERE
+
+  /* clean up 'returned data' */
+  {
+    long lr=os->lacing_returned;
+    long br=os->body_returned;
+
+    // JUCE CHANGE STARTS HERE
+    /* Never give the memmove below a negative size */
+    if(br>os->body_fill) br=os->body_fill;
+    // JUCE CHANGE ENDS HERE
+
+""",
+    ),
+]
+
 UPSTREAM_NOTE = """Upstream: {repo}
 Version:  {version} (tag v{version}, commit {commit})
 
 Vendored by vendor.py in this directory; rerun it to update. It copies the
-files listed in it verbatim, rewrites their '#include <ogg/...>' lines as
-paths relative to the including file (JUCE modules have no include
-directories), and generates include/ogg/config_types.h from upstream's
-config_types.h.in using the <stdint.h> types.
+files listed in it, rewrites their '#include <ogg/...>' lines as paths
+relative to the including file (JUCE modules have no include directories),
+and generates include/ogg/config_types.h from upstream's config_types.h.in
+using the <stdint.h> types.
+
+The sources differ from the release in one more way, which vendor.py applies
+from its PATCHES list:
+
+- ogg_stream_pagein in src/framing.c is changed in two places, each marked
+  with "JUCE CHANGE STARTS HERE" and "JUCE CHANGE ENDS HERE" comments. It
+  rejects a page whose segment table does not add up to the length of its
+  body, and it never subtracts more returned body data than the stream holds.
+  Without these, a page whose header and body disagree left the stream's
+  segment table and body data out of step, the packets returned next extended
+  past the end of the body data, and the following call passed a negative
+  size to memmove. ogg_sync_pageout never produces such a page; libvorbisfile
+  1.3.7 could pass one in after a seek (see ../vorbis/JUCE_UPSTREAM.txt).
+  There is no upstream change for this.
 """
 
 
@@ -90,6 +146,14 @@ def main():
 
         for rel in FILES:
             write(dest / rel, (src / rel).read_text())
+
+        for rel, upstream, replacement in PATCHES:
+            text = (dest / rel).read_text()
+
+            if text.count(upstream) != 1:
+                raise SystemExit(f"{rel}: the text of a patch was not found exactly once")
+
+            write(dest / rel, text.replace(upstream, replacement))
 
         template = (src / "include/ogg/config_types.h.in").read_text()
         for key, value in CONFIG_TYPES.items():

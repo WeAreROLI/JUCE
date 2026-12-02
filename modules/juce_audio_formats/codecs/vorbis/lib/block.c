@@ -286,6 +286,13 @@ static int _vds_shared_init(vorbis_dsp_state *v,vorbis_info *vi,int encp){
       vorbis_staticbook_destroy(ci->book_param[i]);
       ci->book_param[i]=NULL;
     }
+    if(ci->fullbooks!=NULL){
+      vorbis_book_clear(ci->fullbooks+i);
+    }
+  }
+  if(ci->fullbooks!=NULL){
+    _ogg_free(ci->fullbooks);
+    ci->fullbooks=NULL;
   }
   vorbis_dsp_clear(v);
   return -1;

@@ -789,10 +789,29 @@ int ogg_stream_pagein(ogg_stream_state *os, ogg_page *og){
 
   if(ogg_stream_check(os)) return -1;
 
+  // JUCE CHANGE STARTS HERE
+  /* A page whose segment table does not add up to its body would leave the
+     stream's segment table and body data out of step, and the packets
+     returned afterwards would extend past the end of the body data. */
+  {
+    long total=0;
+    int i;
+
+    if(og->header_len!=27+segments) return -1;
+    for(i=0;i<segments;i++) total+=header[27+i];
+    if(total!=bodysize) return -1;
+  }
+  // JUCE CHANGE ENDS HERE
+
   /* clean up 'returned data' */
   {
     long lr=os->lacing_returned;
     long br=os->body_returned;
+
+    // JUCE CHANGE STARTS HERE
+    /* Never give the memmove below a negative size */
+    if(br>os->body_fill) br=os->body_fill;
+    // JUCE CHANGE ENDS HERE
 
     /* body data */
     if(br){
