@@ -35,22 +35,29 @@
 namespace juce
 {
 
+// A wint_t is too small to hold every character on Windows, and passing part of a character to
+// one of the wide-character functions gives the result for a different character.
+static bool fitsInWideInt (juce_wchar character) noexcept
+{
+    return (juce_wchar) (wint_t) character == character;
+}
+
 JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4514 4996)
 
 juce_wchar CharacterFunctions::toUpperCase (const juce_wchar character) noexcept
 {
-    return (juce_wchar) towupper ((wint_t) character);
+    return fitsInWideInt (character) ? (juce_wchar) towupper ((wint_t) character) : character;
 }
 
 juce_wchar CharacterFunctions::toLowerCase (const juce_wchar character) noexcept
 {
-    return (juce_wchar) towlower ((wint_t) character);
+    return fitsInWideInt (character) ? (juce_wchar) towlower ((wint_t) character) : character;
 }
 
 bool CharacterFunctions::isUpperCase (const juce_wchar character) noexcept
 {
    #if JUCE_WINDOWS
-    return iswupper ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswupper ((wint_t) character) != 0;
    #else
     return toLowerCase (character) != character;
    #endif
@@ -59,7 +66,7 @@ bool CharacterFunctions::isUpperCase (const juce_wchar character) noexcept
 bool CharacterFunctions::isLowerCase (const juce_wchar character) noexcept
 {
    #if JUCE_WINDOWS
-    return iswlower ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswlower ((wint_t) character) != 0;
    #else
     return toUpperCase (character) != character;
    #endif
@@ -75,7 +82,7 @@ bool CharacterFunctions::isWhitespace (const char character) noexcept
 
 bool CharacterFunctions::isWhitespace (const juce_wchar character) noexcept
 {
-    return iswspace ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswspace ((wint_t) character) != 0;
 }
 
 bool CharacterFunctions::isDigit (const char character) noexcept
@@ -85,7 +92,7 @@ bool CharacterFunctions::isDigit (const char character) noexcept
 
 bool CharacterFunctions::isDigit (const juce_wchar character) noexcept
 {
-    return iswdigit ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswdigit ((wint_t) character) != 0;
 }
 
 bool CharacterFunctions::isLetter (const char character) noexcept
@@ -96,7 +103,7 @@ bool CharacterFunctions::isLetter (const char character) noexcept
 
 bool CharacterFunctions::isLetter (const juce_wchar character) noexcept
 {
-    return iswalpha ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswalpha ((wint_t) character) != 0;
 }
 
 bool CharacterFunctions::isLetterOrDigit (const char character) noexcept
@@ -108,7 +115,7 @@ bool CharacterFunctions::isLetterOrDigit (const char character) noexcept
 
 bool CharacterFunctions::isLetterOrDigit (const juce_wchar character) noexcept
 {
-    return iswalnum ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswalnum ((wint_t) character) != 0;
 }
 
 bool CharacterFunctions::isPrintable (const char character) noexcept
@@ -118,7 +125,7 @@ bool CharacterFunctions::isPrintable (const char character) noexcept
 
 bool CharacterFunctions::isPrintable (const juce_wchar character) noexcept
 {
-    return iswprint ((wint_t) character) != 0;
+    return fitsInWideInt (character) && iswprint ((wint_t) character) != 0;
 }
 
 int CharacterFunctions::getHexDigitValue (const juce_wchar digit) noexcept
@@ -553,6 +560,73 @@ static CharacterFunctionsTests<CharPointer_ASCII> characterFunctionsTestsAscii;
 static CharacterFunctionsTests<CharPointer_UTF8>  characterFunctionsTestsUtf8;
 static CharacterFunctionsTests<CharPointer_UTF16> characterFunctionsTestsUtf16;
 static CharacterFunctionsTests<CharPointer_UTF32> characterFunctionsTestsUtf32;
+
+class LargeCharacterTests final : public UnitTest
+{
+public:
+    LargeCharacterTests()
+        : UnitTest ("CharacterFunctions with characters above U+FFFF", UnitTestCategories::text)
+    {}
+
+    void runTest() override
+    {
+        testCase ("A character isn't classified or converted by its lowest sixteen bits", [&]
+        {
+            // Without the bits above the lowest sixteen these are A, a, 0, a space, a null and a
+            // new line. None of them has a case, is a digit or is whitespace.
+            const juce_wchar characters[] { 0x10041, 0x10061, 0x10030, 0x10020, 0x20000, 0x2000a };
+
+            for (const auto character : characters)
+            {
+                expect (CharacterFunctions::toUpperCase (character) == character);
+                expect (CharacterFunctions::toLowerCase (character) == character);
+                expect (! CharacterFunctions::isUpperCase (character));
+                expect (! CharacterFunctions::isLowerCase (character));
+                expect (! CharacterFunctions::isDigit (character));
+                expect (! CharacterFunctions::isWhitespace (character));
+            }
+
+            // These haven't been assigned to anything, so no platform takes them for a letter
+            // or a printable character. Without the bits above the lowest sixteen they are A, 0
+            // and a space.
+            const juce_wchar unassignedCharacters[] { 0x50041, 0x50030, 0x50020 };
+
+            for (const auto character : unassignedCharacters)
+            {
+                expect (! CharacterFunctions::isLetter (character));
+                expect (! CharacterFunctions::isLetterOrDigit (character));
+                expect (! CharacterFunctions::isPrintable (character));
+            }
+        });
+
+        testCase ("A comparison that ignores case stops at the end of the shorter string", [&]
+        {
+            // U+20000 is a null in its lowest sixteen bits.
+            const juce_wchar longer[] { 'a', 0x20000, 0 };
+
+            // What follows the end of the shorter string mustn't affect the result.
+            const juce_wchar shorterThenNull[]   { 'a', 0, 0,   0 };
+            const juce_wchar shorterThenLetter[] { 'a', 0, 'Z', 0 };
+
+            for (const auto* shorter : { shorterThenNull, shorterThenLetter })
+            {
+                const CharPointer_UTF32 a (longer), b (shorter);
+
+                expect (0 < CharacterFunctions::compareIgnoreCase (a, b));
+                expect (CharacterFunctions::compareIgnoreCase (b, a) < 0);
+                expect (0 < CharacterFunctions::compareIgnoreCaseUpTo (a, b, 3));
+                expect (CharacterFunctions::compareIgnoreCaseUpTo (b, a, 3) < 0);
+            }
+
+            expect (! String (CharPointer_UTF32 (longer)).equalsIgnoreCase ("a"));
+
+            const juce_wchar notUpperCaseA[] { 0x10041, 0 };
+            expect (! String (CharPointer_UTF32 (notUpperCaseA)).equalsIgnoreCase ("A"));
+        });
+    }
+};
+
+static LargeCharacterTests largeCharacterTests;
 
 }
 

@@ -96,6 +96,10 @@ namespace internal
     Most of these methods are designed for internal use by the String and CharPointer
     classes, but some of them may be useful to call directly.
 
+    On Windows, the methods that convert or classify a juce_wchar only know about
+    characters up to U+FFFF. A character above that has no upper or lower case, and is
+    never classed as whitespace, a digit, a letter or printable.
+
     @see String, CharPointer_UTF8, CharPointer_UTF16, CharPointer_UTF32
 
     @tags{Core}
