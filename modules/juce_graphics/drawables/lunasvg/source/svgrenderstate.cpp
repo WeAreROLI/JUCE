@@ -23,6 +23,8 @@ bool SVGRenderState::hasCycleReference(const SVGElement* element) const
             return true;
         current = current->parent();
     } while(current);
+    if(!element->rootElement()->limits().canRenderReference(*this))
+        return true;
     return false;
 }
 

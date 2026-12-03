@@ -336,6 +336,7 @@ void Element::render(Bitmap& bitmap, const Matrix& matrix) const
         return;
     auto canvas = CanvasImpl::createCanvasImpl(bitmap);
     SVGRenderState state(nullptr, nullptr, matrix, SVGRenderMode::Painting, canvas);
+    element()->rootElement()->limits().beginRender();
     element(true)->render(state);
 }
 
@@ -473,10 +474,12 @@ void Document::forceLayout()
     m_rootElement->forceLayout();
 }
 
-void Document::renderToCanvas(std::shared_ptr<Canvas> canvas, const Matrix& matrix) const
+bool Document::renderToCanvas(std::shared_ptr<Canvas> canvas, const Matrix& matrix) const
 {
     SVGRenderState state(nullptr, nullptr, matrix, SVGRenderMode::Painting, canvas);
+    m_rootElement->limits().beginRender();
     rootElement(true)->render(state);
+    return !m_rootElement->limits().hasExceededLimit();
 }
 
 void Document::render(Bitmap& bitmap, const Matrix& matrix) const

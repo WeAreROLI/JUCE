@@ -346,6 +346,7 @@ public:
     bool needsLayout() const { return m_intrinsicWidth == -1.f; }
 
     SVGRootElement* layoutIfNeeded();
+    juce::detail::LunaSvgLimits& limits() { return m_limits; }
 
     SVGElement* getElementById(const std::string_view& id) const;
     void addElementById(const std::string& id, SVGElement* element);
@@ -357,6 +358,7 @@ private:
     std::map<std::string, SVGElement*, std::less<>> m_idCache;
     float m_intrinsicWidth{-1.f};
     float m_intrinsicHeight{-1.f};
+    juce::detail::LunaSvgLimits m_limits;
 };
 
 class SVGUseElement final : public SVGGraphicsElement, public SVGURIReference {

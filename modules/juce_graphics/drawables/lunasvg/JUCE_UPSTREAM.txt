@@ -35,6 +35,43 @@ In a commit with the "lunasvg:" prefix, the loops that match the `:first-of-type
 that commit, to the specificity of selectors, was not taken. Without this change a document that
 uses either selector can make the parser loop forever.
 
+In a commit with the "lunasvg:" prefix, the following changes were made to limit the time, memory
+and stack a document can use. None of them is in upstream. Each one only adds lines to the LunaSVG
+sources, apart from the change to `Document::renderToCanvas`, which is itself one of our additions.
+
+The limits are applied by `juce::detail::LunaSvgLimits`, in
+modules/juce_graphics/detail/juce_LunaSvgLimits.h, which also documents them. The LunaSVG sources
+call it in these places.
+
+- `SVGRootElement` has a `LunaSvgLimits` member, returned by `limits()`.
+
+- `Document::parse` asks before it adds a child element, and fails if a limit was exceeded while
+  the document was built.
+
+- `SVGUseElement::cloneTargetElement` asks before it copies the target of a `use` element.
+
+- `SVGRenderState::hasCycleReference` asks once it has found no cycle, and reports a cycle if the
+  answer is no. It is called before the content of a pattern, mask, clip path or marker is
+  rendered.
+
+- `SVGElement::paintBoundingBox` counts a level of recursion while it runs, and returns an empty
+  box if it is called too deeply. It calls itself for each child of an element, and for the clip
+  path and mask an element refers to.
+
+- `Document::renderToCanvas` and `Element::render` say when a render begins.
+  `Document::renderToCanvas` returns false if a limit was exceeded during the render.
+
+Two changes don't involve the limits.
+
+- `SVGElement::cloneChildren` copies nothing when the element is a `use` element. The children of
+  a `use` element are the copy it made of its target, and the copy of the `use` element makes them
+  again when it is built. Previously that content was drawn twice, and the size of the document
+  was multiplied at every level of `use` elements.
+
+- `SVGElement::currentViewportSize` finds the size of the enclosing viewport once when an `svg`
+  element has a percentage width and height, rather than once for each. Previously the time taken
+  doubled with every level of nested `svg` elements.
+
 In a commit with the "plutovg:" prefix, we turned off the optimisations for
 the `juce_plutovg_font_face_cache_load_file` function under MSVC. Without this change an internal
 compiler error occurs when building the file in Release mode.

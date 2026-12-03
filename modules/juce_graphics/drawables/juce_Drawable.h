@@ -163,7 +163,10 @@ public:
     /** Attempts to parse an SVG (Scalable Vector Graphics) document from a file,
         and to turn this into a Drawable tree.
 
-        If something goes wrong while parsing, it may return nullptr.
+        If something goes wrong while parsing, it may return nullptr. That includes
+        a document that nests its elements very deeply, or that refers to its own
+        elements in a way that would take an unreasonable amount of time or memory
+        to draw.
 
         SVG is a pretty large and complex spec, and this doesn't aim to be a full
         implementation, but it can return the basic vector objects.
@@ -182,6 +185,9 @@ public:
 
     /** Attempts to parse an SVG (Scalable Vector Graphics) document from a string,
         and to turn this into a Drawable tree.
+
+        If something goes wrong while parsing, it may return nullptr, as described
+        for createFromSVGFile().
 
         Any references to external image files will be ignored, so only images
         that are embedded in the document will be loaded. Use createFromSVGFile()

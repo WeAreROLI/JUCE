@@ -225,6 +225,7 @@ extern "C"
 #include "drawables/juce_DrawableText.cpp"
 
 #include "detail/juce_LunaSvgFontReplacement.cpp"
+#include "detail/juce_LunaSvgLimits.h"
 
 // A project may be linking against lunasvg in which case this may already be defined on the command-line
 #ifndef LUNASVG_BUILD
@@ -236,7 +237,7 @@ extern "C"
 #define JUCE_PLUTOVG_BUILD
 #define JUCE_PLUTOVG_BUILD_STATIC
 
-JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4100 4244 4267 6323)
+JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4100 4244 4267 6011 6323)
 JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-conversion",
                                      "-Wfloat-equal",
                                      "-Wmissing-field-initializers",
@@ -267,6 +268,8 @@ JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-conversion",
 
 JUCE_END_IGNORE_WARNINGS_GCC_LIKE
 JUCE_END_IGNORE_WARNINGS_MSVC
+
+#include "detail/juce_LunaSvgLimits.cpp"
 
 #undef JUCE_PLUTOVG_BUILD_STATIC
 #undef JUCE_PLUTOVG_BUILD

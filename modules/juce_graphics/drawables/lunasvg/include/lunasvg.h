@@ -745,7 +745,7 @@ public:
      */
     void forceLayout();
 
-    void renderToCanvas(std::shared_ptr<Canvas> canvas, const Matrix& matrix) const;
+    bool renderToCanvas(std::shared_ptr<Canvas> canvas, const Matrix& matrix) const;
 
     /**
      * @brief Renders the document onto a bitmap using a transformation matrix.
