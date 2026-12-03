@@ -116,6 +116,10 @@ public:
         This is similar to createStrokedPath, but uses the array passed in to
         break the stroke up into a series of dashes.
 
+        If none of the dash lengths is greater than zero, the path is stroked with a solid
+        line instead. The same happens if the dashes are so much shorter than the path that
+        it would take around a million of them to cover it.
+
         @param destPath         the resultant stroked outline shape will be copied into this path.
                                 Note that it's ok for the source and destination Paths to be
                                 the same object, so you can easily turn a path into a stroked version

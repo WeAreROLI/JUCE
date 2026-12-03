@@ -842,26 +842,44 @@ void Graphics::drawDashedLine (Line<float> line, const float* dashLengths,
 
     if (totalLen >= 0.1)
     {
+        const auto drawSegment = [&] (Line<float> segment)
+        {
+            if (! approximatelyEqual (lineThickness, 1.0f))
+                drawLine (segment, lineThickness);
+            else
+                context.drawLine (segment);
+        };
+
+        const auto getAdvance = [] (float dashLength) { return (double) jmax (0.0f, dashLength); };
+
+        const Span dashes { dashLengths, (size_t) jmax (0, numDashLengths) };
+        const auto patternLength = std::accumulate (dashes.begin(), dashes.end(), 0.0, [&] (double sum, float dashLength)
+        {
+            return sum + getAdvance (dashLength);
+        });
+
+        static constexpr auto maxNumSegments = 2'000'000;
+
+        if (patternLength <= 0.0 || (double) maxNumSegments < totalLen / patternLength * numDashLengths)
+        {
+            drawSegment (line);
+            return;
+        }
+
         const double onePixAlpha = 1.0 / totalLen;
+        n = negativeAwareModulo (n, numDashLengths);
 
         for (double alpha = 0.0; alpha < 1.0;)
         {
             jassert (dashLengths[n] > 0); // can't have zero-length dashes!
 
             const double lastAlpha = alpha;
-            alpha += dashLengths [n] * onePixAlpha;
+            alpha += getAdvance (dashLengths[n]) * onePixAlpha;
             n = (n + 1) % numDashLengths;
 
             if ((n & 1) != 0)
-            {
-                const Line<float> segment (line.getStart() + (delta * lastAlpha).toFloat(),
-                                           line.getStart() + (delta * jmin (1.0, alpha)).toFloat());
-
-                if (! approximatelyEqual (lineThickness, 1.0f))
-                    drawLine (segment, lineThickness);
-                else
-                    context.drawLine (segment);
-            }
+                drawSegment ({ line.getStart() + (delta * lastAlpha).toFloat(),
+                               line.getStart() + (delta * jmin (1.0, alpha)).toFloat() });
         }
     }
 }
@@ -961,9 +979,80 @@ public:
                 for (auto* targetType : types)
                     renderImageSubsection (*sourceType, *targetType);
         }
+
+        const auto lineLength = 100;
+        const auto lineThickness = 2.0f;
+        const Line line { 0.0f, lineThickness, (float) lineLength, lineThickness };
+
+        const auto render = [&] (auto&& draw)
+        {
+            const Image image { Image::ARGB, lineLength, 2 * (int) lineThickness, true, SoftwareImageType{} };
+            Graphics g { image };
+            draw (g);
+            return image;
+        };
+
+        const auto renderDashedLine = [&] (Span<const float> dashLengths)
+        {
+            return render ([&] (Graphics& g)
+            {
+                g.drawDashedLine (line, dashLengths.data(), (int) dashLengths.size(), lineThickness);
+            });
+        };
+
+        const auto solidLine = render ([&] (Graphics& g) { g.drawLine (line, lineThickness); });
+
+        beginTest ("A dashed line is drawn as separate dashes");
+        {
+            const auto dashLength = 10;
+            const float dashLengths[] { (float) dashLength, (float) dashLength };
+            const auto dashedLine = renderDashedLine (dashLengths);
+            const auto y = (int) lineThickness;
+
+            for (auto x = dashLength / 2; x < lineLength; x += dashLength)
+            {
+                const auto isInDash = (x / dashLength) % 2 == 0;
+
+                expect (dashedLine.getPixelAt (x, y).getAlpha() == (isInDash ? 255 : 0));
+            }
+        }
+
+        beginTest ("A dash pattern without a positive length draws a solid line");
+        {
+            for (const auto numLengths : { 2, 4 })
+            {
+                const std::vector<float> dashLengths ((size_t) numLengths, 0.0f);
+
+                expect (imagesMatch (renderDashedLine (dashLengths), solidLine));
+            }
+        }
+
+        beginTest ("A dash pattern that is very much shorter than the line draws a solid line");
+        {
+            const auto dashLength = 1.0e-6f;
+            const float dashLengths[] { dashLength, dashLength };
+
+            expect (imagesMatch (renderDashedLine (dashLengths), solidLine));
+        }
     }
 
 private:
+    static bool imagesMatch (const Image& a, const Image& b)
+    {
+        const Image::BitmapData dataA { a, Image::BitmapData::readOnly };
+        const Image::BitmapData dataB { b, Image::BitmapData::readOnly };
+
+        if (dataA.width != dataB.width || dataA.height != dataB.height)
+            return false;
+
+        for (auto y = 0; y < dataA.height; ++y)
+            for (auto x = 0; x < dataA.width; ++x)
+                if (dataA.getPixelColour (x, y) != dataB.getPixelColour (x, y))
+                    return false;
+
+        return true;
+    }
+
     void renderImageSubsection (const ImageType& sourceType, const ImageType& targetType)
     {
         const auto sourceColour = Colours::cyan;

@@ -410,6 +410,10 @@ public:
 
     /** Draws a dashed line using a custom set of dash-lengths.
 
+        If none of the dash lengths is greater than zero, a solid line is drawn instead.
+        The same happens if the dashes are so much shorter than the line that it would
+        take around a million of them to cover it.
+
         @param line             the line to draw
         @param dashLengths      a series of lengths to specify the on/off lengths - e.g.
                                 { 4, 5, 6, 7 } will draw a line of 4 pixels, skip 5 pixels,

@@ -712,24 +712,36 @@ void PathStrokeType::createDashedStroke (Path& destPath,
     if (thickness <= 0)
         return;
 
+    const Span dashes { dashLengths, (size_t) jmax (0, numDashLengths) };
+    const auto isPositive = [] (float length) { return 0.0f < length; };
+
+    jassert (std::none_of (dashes.begin(), dashes.end(), [] (float length) { return length < 0.0f; }));
+
+    if (std::none_of (dashes.begin(), dashes.end(), isPositive))
+    {
+        createStrokedPath (destPath, sourcePath, transform, extraAccuracy);
+        return;
+    }
+
     Path newDestPath;
     PathFlatteningIterator it (sourcePath, transform, Path::defaultToleranceForMeasurement / extraAccuracy);
 
     bool first = true;
 
-    const auto positionInDashArray = calculatePositionInDashArray ({ dashLengths, (size_t) numDashLengths }, dashOffset);
+    const auto positionInDashArray = calculatePositionInDashArray (dashes, dashOffset);
 
     int dashNum = positionInDashArray.startIndex;
     float pos = -positionInDashArray.lengthReductionForFirstDash, lineLen = 0.0f, lineEndPos = 0.0f;
     float dx = 0.0f, dy = 0.0f;
 
-    for (;;)
+    static constexpr auto maxNumSegments = 2'000'000;
+
+    for (auto numSegments = 0; numSegments < maxNumSegments; ++numSegments)
     {
         const bool isSolid = ((dashNum & 1) == 0);
         const float dashLen = dashLengths [dashNum++ % numDashLengths];
 
-        jassert (dashLen >= 0); // must be a positive increment!
-        if (dashLen <= 0)
+        if (! isPositive (dashLen))
             continue;
 
         pos += dashLen;
@@ -769,6 +781,8 @@ void PathStrokeType::createDashedStroke (Path& destPath,
             newDestPath.startNewSubPath (it.x1 + dx * alpha,
                                          it.y1 + dy * alpha);
     }
+
+    createStrokedPath (destPath, sourcePath, transform, extraAccuracy);
 }
 
 void PathStrokeType::createStrokeWithArrowheads (Path& destPath,
@@ -787,5 +801,117 @@ void PathStrokeType::createStrokeWithArrowheads (Path& destPath,
     PathStrokeHelpers::createStroke (thickness, jointStyle, miterLimit, endStyle,
                                      destPath, sourcePath, transform, extraAccuracy, &head);
 }
+
+//==============================================================================
+//==============================================================================
+#if JUCE_UNIT_TESTS
+
+class PathStrokeTypeTests final : public UnitTest
+{
+public:
+    PathStrokeTypeTests() : UnitTest ("PathStrokeType", UnitTestCategories::graphics) {}
+
+    void runTest() override
+    {
+        const auto thickness = 2.0f;
+        const PathStrokeType strokeType (thickness);
+
+        const auto makeLine = [] (float length)
+        {
+            Path line;
+            line.startNewSubPath (0.0f, 0.0f);
+            line.lineTo (length, 0.0f);
+            return line;
+        };
+
+        const auto createDashedStroke = [&] (const Path& source, Span<const float> dashLengths)
+        {
+            Path result;
+            strokeType.createDashedStroke (result, source, dashLengths.data(), (int) dashLengths.size());
+            return result;
+        };
+
+        const auto createSolidStroke = [&] (const Path& source)
+        {
+            Path result;
+            strokeType.createStrokedPath (result, source);
+            return result;
+        };
+
+        const auto getNumSubPaths = [] (const Path& path)
+        {
+            auto result = 0;
+
+            for (Path::Iterator it (path); it.next();)
+                if (it.elementType == Path::Iterator::startNewSubPath)
+                    ++result;
+
+            return result;
+        };
+
+        testCase ("A dash pattern breaks a line into dashes", [&]
+        {
+            const auto dashLength = 10.0f;
+            const auto numDashes = 5;
+
+            // The line ends half way through the gap that follows the last dash.
+            const auto line = makeLine (dashLength * (2.0f * (float) numDashes - 0.5f));
+
+            const float dashLengths[] { dashLength, dashLength };
+            const auto dashed = createDashedStroke (line, dashLengths);
+            const auto bounds = dashed.getBounds();
+            const auto tolerance = 1.0e-3f;
+
+            expectEquals (getNumSubPaths (dashed), numDashes);
+            expectWithinAbsoluteError (bounds.getX(), 0.0f, tolerance);
+            expectWithinAbsoluteError (bounds.getRight(), dashLength * (2.0f * (float) numDashes - 1.0f), tolerance);
+            expectWithinAbsoluteError (bounds.getY(), -0.5f * thickness, tolerance);
+            expectWithinAbsoluteError (bounds.getBottom(), 0.5f * thickness, tolerance);
+        });
+
+        testCase ("Lengths of zero in a pattern are skipped", [&]
+        {
+            const auto line = makeLine (100.0f);
+            const auto dashLength = 10.0f;
+            const float withZeros[] { dashLength, 0.0f, 0.0f, dashLength };
+            const float withoutZeros[] { dashLength, dashLength };
+
+            expect (createDashedStroke (line, withZeros) == createDashedStroke (line, withoutZeros));
+        });
+
+        testCase ("A pattern without a positive length gives a solid stroke", [&]
+        {
+            const auto line = makeLine (100.0f);
+            const auto solid = createSolidStroke (line);
+
+            for (const auto numLengths : { 1, 2, 3 })
+            {
+                const std::vector<float> dashLengths ((size_t) numLengths, 0.0f);
+
+                expect (createDashedStroke (line, dashLengths) == solid);
+            }
+        });
+
+        testCase ("A pattern that is very much shorter than the path gives a solid stroke", [&]
+        {
+            struct Lengths
+            {
+                float line, dash;
+            };
+
+            for (const auto lengths : { Lengths { 100.0f, 1.0e-6f }, Lengths { 1.0e9f, 1.0f } })
+            {
+                const auto line = makeLine (lengths.line);
+                const float dashLengths[] { lengths.dash, lengths.dash };
+
+                expect (createDashedStroke (line, dashLengths) == createSolidStroke (line));
+            }
+        });
+    }
+};
+
+static PathStrokeTypeTests pathStrokeTypeTests;
+
+#endif
 
 } // namespace juce
