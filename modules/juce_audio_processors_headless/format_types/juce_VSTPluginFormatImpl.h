@@ -241,49 +241,32 @@ using MainCall = Vst2::AEffect* (VSTCALLBACK*) (Vst2::audioMasterCallback);
 class VSTXMLInfo
 {
 public:
-    static VSTXMLInfo* createFor (const juce::XmlElement& xml)
+    static std::unique_ptr<VSTXMLInfo> createFor (const XmlElement& xml)
     {
         if (xml.hasTagName ("VSTParametersStructure"))
-            return new VSTXMLInfo (xml);
+            return rawToUniquePtr (new VSTXMLInfo (xml));
 
         if (const auto* x = xml.getChildByName ("VSTParametersStructure"))
-            return new VSTXMLInfo (*x);
+            return rawToUniquePtr (new VSTXMLInfo (*x));
 
         return nullptr;
     }
 
-    struct Group;
-
-    struct Base
+    struct Param
     {
-        Base() noexcept {}
-        virtual ~Base() {}
-
-        Group* parent = nullptr;
-    };
-
-    struct Param final : public Base
-    {
-        int paramID;
-        juce::String expr, name, label;
-        juce::StringArray shortNames;
-        juce::String type;
+        String name, label;
+        StringArray shortNames;
+        String type;
         int numberOfStates;
         float defaultValue;
-    };
-
-    struct Group final : public Base
-    {
-        juce::String name;
-        juce::OwnedArray<Base> paramTree;
     };
 
     struct Range
     {
         Range() noexcept {}
-        Range (const juce::String& s)       { set (s); }
+        Range (const String& s)       { set (s); }
 
-        void set (const juce::String& s)
+        void set (const String& s)
         {
             inclusiveLow  = s.startsWithChar ('[');
             inclusiveHigh = s.endsWithChar   (']');
@@ -309,114 +292,92 @@ public:
 
     struct Entry
     {
-        juce::String name;
+        String name;
         Range range;
     };
 
     struct ValueType
     {
-        juce::String name, label;
-        juce::OwnedArray<Entry> entries;
+        String label;
+        OwnedArray<Entry> entries;
     };
 
-    struct Template
+    const Param* getParamForID (const int paramID) const
     {
-        juce::String name;
-        juce::OwnedArray<Param> params;
-    };
-
-    const Param* getParamForID (const int paramID, const Group* const grp) const
-    {
-        for (auto item : (grp != nullptr ? grp->paramTree : paramTree))
-        {
-            if (auto param = dynamic_cast<const Param*> (item))
-                if (param->paramID == paramID)
-                    return param;
-
-            if (auto group = dynamic_cast<const Group*> (item))
-                if (auto res = getParamForID (paramID, group))
-                    return res;
-        }
-
-        return nullptr;
+        const auto iter = params.find (paramID);
+        return iter != params.end() ? &iter->second : nullptr;
     }
 
-    const ValueType* getValueType (const juce::String& name) const
+    const ValueType* getValueType (const String& name) const
     {
-        for (auto v : valueTypes)
-            if (v->name == name)
-                return v;
-
-        return nullptr;
+        const auto iter = valueTypes.find (name);
+        return iter != valueTypes.end() ? &iter->second : nullptr;
     }
-
-    juce::OwnedArray<Base> paramTree;
-    juce::OwnedArray<ValueType> valueTypes;
-    juce::OwnedArray<Template> templates;
 
     ValueType switchValueType;
 
 private:
-    VSTXMLInfo (const juce::XmlElement& xml)
+    struct TemplateParam
+    {
+        String expr;
+        Param param;
+    };
+
+    struct Variable
+    {
+        String name;
+        int value;
+    };
+
+    VSTXMLInfo (const XmlElement& xml)
     {
         switchValueType.entries.add (new Entry ({ TRANS ("Off"), Range ("[0, 0.5[") }));
         switchValueType.entries.add (new Entry ({ TRANS ("On"),  Range ("[0.5, 1]") }));
 
         for (auto* item : xml.getChildIterator())
         {
-            if (item->hasTagName ("Param"))           parseParam (*item, nullptr, nullptr);
+            if (item->hasTagName ("Param"))           parseParam (*item);
             else if (item->hasTagName ("ValueType"))  parseValueType (*item);
             else if (item->hasTagName ("Template"))   parseTemplate (*item);
-            else if (item->hasTagName ("Group"))      parseGroup (*item, nullptr);
+            else if (item->hasTagName ("Group"))      parseGroup (*item);
         }
     }
 
-    void parseParam (const juce::XmlElement& item, Group* group, Template* temp)
+    static Param createParam (const XmlElement& item)
     {
-        auto param = new Param();
+        Param param;
 
-        if (temp != nullptr)
-            param->expr = item.getStringAttribute ("id");
-        else
-            param->paramID = item.getIntAttribute ("id");
+        param.name           = item.getStringAttribute ("name");
+        param.label          = item.getStringAttribute ("label");
+        param.type           = item.getStringAttribute ("type");
+        param.numberOfStates = item.getIntAttribute ("numberOfStates");
+        param.defaultValue   = (float) item.getDoubleAttribute ("defaultValue");
 
-        param->name           = item.getStringAttribute ("name");
-        param->label          = item.getStringAttribute ("label");
-        param->type           = item.getStringAttribute ("type");
-        param->numberOfStates = item.getIntAttribute ("numberOfStates");
-        param->defaultValue   = (float) item.getDoubleAttribute ("defaultValue");
+        param.shortNames.addTokens (item.getStringAttribute ("shortName"), ",", StringRef());
+        param.shortNames.trim();
+        param.shortNames.removeEmptyStrings();
 
-        param->shortNames.addTokens (item.getStringAttribute ("shortName"), ",", juce::StringRef());
-        param->shortNames.trim();
-        param->shortNames.removeEmptyStrings();
-
-        if (group != nullptr)
-        {
-            group->paramTree.add (param);
-            param->parent = group;
-        }
-        else if (temp != nullptr)
-        {
-            temp->params.add (param);
-        }
-        else
-        {
-            paramTree.add (param);
-        }
+        return param;
     }
 
-    void parseValueType (const juce::XmlElement& item)
+    void parseParam (const XmlElement& item)
     {
-        auto vt = new ValueType();
-        valueTypes.add (vt);
+        params.try_emplace (item.getIntAttribute ("id"), createParam (item));
+    }
 
-        vt->name  = item.getStringAttribute ("name");
+    void parseValueType (const XmlElement& item)
+    {
+        const auto [iter, inserted] = valueTypes.try_emplace (item.getStringAttribute ("name"));
+
+        if (! inserted)
+            return;
+
+        auto* vt = &iter->second;
         vt->label = item.getStringAttribute ("label");
 
-        int curEntry = 0;
         const int numEntries = item.getNumChildElements();
 
-        for (auto* entryXml : item.getChildWithTagNameIterator ("Entry"))
+        for (const auto [curEntry, entryXml] : enumerate (item.getChildWithTagNameIterator ("Entry"), int{}))
         {
             auto entry = new Entry();
             entry->name = entryXml->getStringAttribute ("name");
@@ -435,130 +396,154 @@ private:
             }
 
             vt->entries.add (entry);
-            ++curEntry;
         }
     }
 
-    void parseTemplate (const juce::XmlElement& item)
+    void parseTemplate (const XmlElement& item)
     {
-        auto temp = new Template();
-        templates.add (temp);
-        temp->name = item.getStringAttribute ("name");
+        auto& templateParams = templates[item.getStringAttribute ("name")];
 
         for (auto* param : item.getChildIterator())
-            parseParam (*param, nullptr, temp);
+            templateParams.push_back ({ param->getStringAttribute ("id"), createParam (*param) });
     }
 
-    void parseGroup (const juce::XmlElement& item, Group* parentGroup)
+    void parseGroup (const XmlElement& item)
     {
-        auto group = new Group();
-
-        if (parentGroup)
-        {
-            parentGroup->paramTree.add (group);
-            group->parent = parentGroup;
-        }
-        else
-        {
-            paramTree.add (group);
-        }
-
-        group->name = item.getStringAttribute ("name");
-
         if (item.hasAttribute ("template"))
         {
-            juce::StringArray variables;
-            variables.addTokens (item.getStringAttribute ("values"), ";", juce::StringRef());
-            variables.trim();
-
-            for (auto temp : templates)
-            {
-                if (temp->name == item.getStringAttribute ("template"))
-                {
-                    for (int i = 0; i < temp->params.size(); ++i)
-                    {
-                        auto param = new Param();
-                        group->paramTree.add (param);
-
-                        param->parent         = group;
-                        param->paramID        = evaluate (temp->params[i]->expr, variables);
-                        param->defaultValue   = temp->params[i]->defaultValue;
-                        param->label          = temp->params[i]->label;
-                        param->name           = temp->params[i]->name;
-                        param->numberOfStates = temp->params[i]->numberOfStates;
-                        param->shortNames     = temp->params[i]->shortNames;
-                        param->type           = temp->params[i]->type;
-                    }
-                }
-            }
+            if (const auto iter = templates.find (item.getStringAttribute ("template")); iter != templates.end())
+                expandTemplate (iter->second, parseVariables (item.getStringAttribute ("values")));
         }
         else
         {
             for (auto* subItem : item.getChildIterator())
             {
-                if (subItem->hasTagName ("Param"))       parseParam (*subItem, group, nullptr);
-                else if (subItem->hasTagName ("Group"))  parseGroup (*subItem, group);
+                if (subItem->hasTagName ("Param"))       parseParam (*subItem);
+                else if (subItem->hasTagName ("Group"))  parseGroup (*subItem);
             }
         }
     }
 
-    int evaluate (juce::String expr, const juce::StringArray& variables) const
+    static std::vector<Variable> parseVariables (const String& values)
     {
-        juce::StringArray names;
-        juce::Array<int> vals;
+        StringArray tokens;
+        tokens.addTokens (values, ";", StringRef());
+        tokens.trim();
 
-        for (auto& v : variables)
+        std::vector<Variable> variables;
+
+        for (const auto& token : tokens)
+            if (token.contains ("="))
+                variables.push_back ({ token.upToFirstOccurrenceOf ("=", false, false),
+                                       token.fromFirstOccurrenceOf ("=", false, false).getIntValue() });
+
+        return variables;
+    }
+
+    void expandTemplate (const std::vector<TemplateParam>& templateParams, const std::vector<Variable>& variables)
+    {
+        if (remainingTemplateExpansionWork == 0)
+            return;
+
+        for (const auto& templateParam : templateParams)
         {
-            if (v.contains ("="))
+            const auto work = ((int64) templateParam.expr.length() + 1) * ((int64) variables.size() + 1);
+
+            if (remainingTemplateExpansionWork < work)
             {
-                names.add (v.upToFirstOccurrenceOf ("=", false, false));
-                vals.add  (v.fromFirstOccurrenceOf ("=", false, false).getIntValue());
+                remainingTemplateExpansionWork = 0;
+                return;
             }
+
+            remainingTemplateExpansionWork -= work;
+            params.try_emplace (evaluate (templateParam.expr, variables), templateParam.param);
         }
+    }
 
-        for (int i = 0; i < names.size(); ++i)
+    static String substitute (const String& expr, const Variable& variable)
+    {
+        const auto nameLength = variable.name.length();
+
+        if (nameLength == 0)
+            return expr;
+
+        StringArray parts;
+        auto previousIsLetterOrDigit = false;
+        auto unmatched = expr.getCharPointer();
+
+        for (auto t = unmatched; ! t.isEmpty();)
         {
-            for (;;)
+            if (! previousIsLetterOrDigit
+                && t.compareUpTo (variable.name.getCharPointer(), nameLength) == 0
+                && ! (t + nameLength).isLetterOrDigit())
             {
-                const int idx = expr.indexOfWholeWord (names[i]);
-                if (idx < 0)
-                    break;
+                parts.add (String (unmatched, t));
+                parts.add (String (variable.value));
 
-                expr = expr.replaceSection (idx, names[i].length(), juce::String (vals[i]));
-            }
-        }
+                t += nameLength;
+                unmatched = t;
 
-        expr = expr.retainCharacters ("01234567890-+")
-                   .replace ("+", " + ")
-                   .replace ("-", " - ");
-
-        juce::StringArray tokens;
-        tokens.addTokens (expr, " ", juce::StringRef());
-
-        bool add = true;
-        int val = 0;
-
-        for (const auto& s : tokens)
-        {
-            if (s == "+")
-            {
-                add = true;
-            }
-            else if (s == "-")
-            {
-                add = false;
+                // The value ends with a digit, so a name that follows it directly isn't a whole word
+                previousIsLetterOrDigit = true;
             }
             else
             {
-                if (add)
-                    val += s.getIntValue();
-                else
-                    val -= s.getIntValue();
+                previousIsLetterOrDigit = t.isLetterOrDigit();
+                ++t;
             }
         }
 
-        return val;
+        if (parts.isEmpty())
+            return expr;
+
+        parts.add (String (unmatched));
+        return parts.joinIntoString ({});
     }
+
+    static int evaluate (String expr, const std::vector<Variable>& variables)
+    {
+        for (const auto& variable : variables)
+            expr = substitute (expr, variable);
+
+        int64 total = 0;
+        uint32 number = 0;
+        auto add = true;
+
+        const auto addNumber = [&]
+        {
+            const auto signedNumber = (int64) (int) number;
+            total += add ? signedNumber : -signedNumber;
+            number = 0;
+        };
+
+        for (auto t = expr.getCharPointer(); ! t.isEmpty(); ++t)
+        {
+            const auto c = *t;
+
+            if ('0' <= c && c <= '9')
+            {
+                number = number * 10 + (uint32) (c - '0');
+            }
+            else if (c == '+' || c == '-')
+            {
+                addNumber();
+                add = (c == '+');
+            }
+        }
+
+        addNumber();
+        return (int) total;
+    }
+
+    /*  Expanding a template costs the length of each of its expressions multiplied by the number
+        of variables, for every group that uses it, so the size of a file doesn't limit the total.
+    */
+    static constexpr int64 maxTemplateExpansionWork = 4'000'000;
+
+    std::map<int, Param> params;
+    std::map<String, ValueType> valueTypes;
+    std::map<String, std::vector<TemplateParam>> templates;
+    int64 remainingTemplateExpansionWork = maxTemplateExpansionWork;
 };
 
 //==============================================================================
@@ -1008,7 +993,7 @@ struct VSTPluginInstanceHeadless : public AudioPluginInstance,
         jassert (vstEffect != nullptr);
 
         if (auto* xml = vstModule->vstXml.get())
-            xmlInfo.reset (VSTXMLInfo::createFor (*xml));
+            xmlInfo = VSTXMLInfo::createFor (*xml);
 
         refreshParameterList();
 
@@ -1035,7 +1020,7 @@ struct VSTPluginInstanceHeadless : public AudioPluginInstance,
 
             if (xmlInfo != nullptr)
             {
-                if (auto* param = xmlInfo->getParamForID (i, nullptr))
+                if (auto* param = xmlInfo->getParamForID (i))
                 {
                     paramName = param->name;
 

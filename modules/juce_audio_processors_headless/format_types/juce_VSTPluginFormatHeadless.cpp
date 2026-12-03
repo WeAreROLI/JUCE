@@ -215,6 +215,167 @@ AudioPluginInstance* VSTPluginFormatHeadless::getPluginInstanceFromVstEffectInte
 
 void VSTPluginFormatHeadless::aboutToScanVSTShellPlugin (const PluginDescription&) {}
 
+//==============================================================================
+//==============================================================================
+#if JUCE_UNIT_TESTS
+
+class VSTXMLInfoTests final : public UnitTest
+{
+public:
+    VSTXMLInfoTests()
+        : UnitTest ("VSTXMLInfo", UnitTestCategories::audioProcessors)
+    {}
+
+    void runTest() override
+    {
+        testCase ("The attributes of a param are read", [&]
+        {
+            const auto info = parse (R"(<Param id="3" name="Gain" label="dB" shortName="Gn, G" type="level"
+                                               numberOfStates="5" defaultValue="0.5"/>)");
+
+            const auto* param = info->getParamForID (3);
+            expect (param != nullptr);
+
+            if (param == nullptr)
+                return;
+
+            expectEquals (param->name, String ("Gain"));
+            expectEquals (param->label, String ("dB"));
+            expect (param->shortNames == StringArray ("Gn", "G"));
+            expectEquals (param->type, String ("level"));
+            expectEquals (param->numberOfStates, 5);
+            expectEquals (param->defaultValue, 0.5f);
+        });
+
+        testCase ("Params are found by ID", [&]
+        {
+            const auto info = parse (R"(<Param id="0" name="Top"/>
+                                        <Group name="Outer">
+                                          <Param id="4" name="Outer"/>
+                                          <Group name="Inner"><Param id="2" name="Inner"/></Group>
+                                        </Group>)");
+
+            expect (paramName (*info, 0) == String ("Top"));
+            expect (paramName (*info, 4) == String ("Outer"));
+            expect (paramName (*info, 2) == String ("Inner"));
+            expect (paramName (*info, 1) == std::nullopt);
+        });
+
+        testCase ("The first param with an ID is used", [&]
+        {
+            const auto info = parse (R"(<Template name="t"><Param id="1" name="Template"/><Param id="2" name="Template"/></Template>
+                                        <Group><Param id="1" name="Group"/></Group>
+                                        <Group template="t"/>
+                                        <Param id="1" name="Top"/>
+                                        <Param id="2" name="Top"/>)");
+
+            expect (paramName (*info, 1) == String ("Group"));
+            expect (paramName (*info, 2) == String ("Template"));
+        });
+
+        testCase ("Templates are expanded with the variables of each group", [&]
+        {
+            const auto info = parse (R"(<Template name="osc">
+                                          <Param id="offset" name="Level"/>
+                                          <Param id="offset + 1" name="Pan"/>
+                                          <Param id="offset+step-1" name="Tune"/>
+                                        </Template>
+                                        <Group name="Osc 1" template="osc" values="offset=10; step=5"/>
+                                        <Group name="Osc 2" template="osc" values="offset=20;step=3"/>
+                                        <Group name="Osc 3" template="missing" values="offset=30;step=3"/>)");
+
+            expect (paramName (*info, 10) == String ("Level"));
+            expect (paramName (*info, 11) == String ("Pan"));
+            expect (paramName (*info, 14) == String ("Tune"));
+            expect (paramName (*info, 20) == String ("Level"));
+            expect (paramName (*info, 21) == String ("Pan"));
+            expect (paramName (*info, 22) == String ("Tune"));
+            expect (paramName (*info, 30) == std::nullopt);
+        });
+
+        testCase ("Variables are substituted as whole words", [&]
+        {
+            const auto info = parse (R"(<Template name="t"><Param id="a+ab+b" name="Sum"/></Template>
+                                        <Group template="t" values="a=1;ab=20;b=300"/>)");
+
+            expect (paramName (*info, 321) == String ("Sum"));
+        });
+
+        testCase ("A variable is substituted once when its value contains its name", [&]
+        {
+            const auto info = parse (R"(<Template name="t"><Param id="5+1" name="Sum"/></Template>
+                                        <Group template="t" values="5=5"/>
+                                        <Group template="t" values="5=-5"/>)");
+
+            expect (paramName (*info, 6) == String ("Sum"));
+            expect (paramName (*info, -4) == String ("Sum"));
+        });
+
+        testCase ("Value types are found by name", [&]
+        {
+            const auto info = parse (R"(<ValueType name="wave"><Entry name="Sine"/><Entry name="Saw"/></ValueType>
+                                        <ValueType name="wave"><Entry name="Square"/></ValueType>
+                                        <ValueType name="range">
+                                          <Entry name="Low" value="[0, 0.25["/>
+                                          <Entry name="High" value="[0.25, 1]"/>
+                                        </ValueType>)");
+
+            expect (info->getValueType ("missing") == nullptr);
+
+            const auto* wave = info->getValueType ("wave");
+            const auto* range = info->getValueType ("range");
+            expect (wave != nullptr && range != nullptr);
+
+            if (wave == nullptr || range == nullptr)
+                return;
+
+            expectEquals (wave->entries.size(), 2);
+            expectEquals (wave->entries[0]->name, String ("Sine"));
+            expect (wave->entries[1]->range.contains (0.5f));
+
+            expectEquals (range->entries.size(), 2);
+            expect (! range->entries[0]->range.contains (0.25f));
+            expect (range->entries[1]->range.contains (0.25f));
+        });
+
+        testCase ("Template expansion is limited", [&]
+        {
+            const auto numTerms = 20'000;
+            const auto numUses = 1'000;
+            const auto expression = String::repeatedString ("1+", numTerms - 1) + "1";
+
+            const auto info = parse ("<Template name=\"big\"><Param id=\"" + expression + "\" name=\"Big\"/></Template>"
+                                     + String::repeatedString ("<Group template=\"big\"/>", numUses)
+                                     + R"(<Template name="small"><Param id="1" name="Small"/></Template>
+                                          <Group template="small"/>
+                                          <Param id="2" name="Plain"/>)");
+
+            expect (paramName (*info, numTerms) == String ("Big"));
+            expect (paramName (*info, 1) == std::nullopt);
+            expect (paramName (*info, 2) == String ("Plain"));
+        });
+    }
+
+private:
+    static std::unique_ptr<VSTXMLInfo> parse (const String& content)
+    {
+        const auto xml = parseXML ("<VSTParametersStructure>" + content + "</VSTParametersStructure>");
+        return VSTXMLInfo::createFor (xml != nullptr ? *xml : XmlElement ("VSTParametersStructure"));
+    }
+
+    static std::optional<String> paramName (const VSTXMLInfo& info, int paramID)
+    {
+        if (const auto* param = info.getParamForID (paramID))
+            return param->name;
+
+        return {};
+    }
+};
+
+static VSTXMLInfoTests vstXmlInfoTests;
+
+#endif
+
 } // namespace juce
 
 #endif
