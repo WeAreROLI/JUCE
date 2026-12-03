@@ -755,6 +755,25 @@ struct SvgParserTests final : public UnitTest
         return image != nullptr && image->getImage().getPixelAt (0, 0) == Colours::red;
     }
 
+    static std::vector<Colour> getFillColours (const Drawable& drawable)
+    {
+        if (auto* shape = dynamic_cast<const DrawableShape*> (&drawable))
+            return { shape->getFill().colour };
+
+        std::vector<Colour> result;
+
+        if (auto* composite = dynamic_cast<const DrawableComposite*> (&drawable))
+        {
+            for (int i = 0; i < composite->getNumChildren(); ++i)
+            {
+                const auto colours = getFillColours (composite->getChild (i));
+                result.insert (result.end(), colours.begin(), colours.end());
+            }
+        }
+
+        return result;
+    }
+
     static String getSvgWithImage (const String& href)
     {
         const auto size = " width=" + String (imageSize).quoted() + " height=" + String (imageSize).quoted();
@@ -853,6 +872,32 @@ struct SvgParserTests final : public UnitTest
             expect (loadsImage (Drawable::createFromImageFile (imageFile.getFile()).get()));
             expect (Drawable::createFromImageFile (textFile.getFile()) == nullptr);
             expect (Drawable::createFromImageFile (File()) == nullptr);
+        });
+
+        testCase ("The first-of-type and last-of-type selectors match the first and last element of a type", [this]
+        {
+            const auto matched = Colours::red;
+            const auto unmatched = Colours::black;
+
+            const auto getFillColoursWithSelector = [&] (const String& selector)
+            {
+                const String circle { "<circle r=\"1\"/>" };
+                const String rect { "<rect width=\"1\" height=\"1\"/>" };
+
+                const auto svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\">"
+                                 "<style>" + selector + " { fill: #" + matched.toDisplayString (false) + "; }</style>"
+                                 + circle + rect + rect + circle
+                                 + "</svg>";
+
+                const auto drawable = Drawable::createFromSVGString (svg);
+
+                return drawable != nullptr ? getFillColours (*drawable) : std::vector<Colour>{};
+            };
+
+            expect (getFillColoursWithSelector ("circle:first-of-type") == std::vector { matched, unmatched, unmatched, unmatched });
+            expect (getFillColoursWithSelector ("rect:first-of-type") == std::vector { unmatched, matched, unmatched, unmatched });
+            expect (getFillColoursWithSelector ("rect:last-of-type") == std::vector { unmatched, unmatched, matched, unmatched });
+            expect (getFillColoursWithSelector ("circle:last-of-type") == std::vector { unmatched, unmatched, unmatched, matched });
         });
 
         testCase ("Path parsing regression test", [this]

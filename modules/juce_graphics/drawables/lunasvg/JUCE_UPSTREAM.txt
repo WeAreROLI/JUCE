@@ -1,7 +1,15 @@
 Upstream: https://github.com/sammycage/lunasvg
 
 The files in this directory are from the LunaSVG 3.5.0 release downloaded in a tarball from
-https://github.com/sammycage/lunasvg/releases/tag/v3.5.0
+https://github.com/sammycage/lunasvg/releases/tag/v3.5.0, with two exceptions.
+
+The files in the plutovg directory are from the PlutoVG 1.3.2 release at
+https://github.com/sammycage/plutovg/releases/tag/v1.3.2, which is newer than the copy of PlutoVG
+in the LunaSVG tarball.
+
+source/svgpaintelement.cpp is the file from upstream commit
+d925755c3da27729a807763d9e4584095a892d44, which follows the 3.5.0 release and fixes the alignment
+of patterns.
 
 First a script was used to modify them as little as possible to enable us building them in the
 JUCE module structure, as well as to hide the LunaSVG symbols and rename the PlutoVG symbols. The
@@ -12,11 +20,20 @@ In separate commits a number of manual changes were added that allow us to repla
 built-in renderer and use a JUCE Drawable hierarchy instead. These changes are in commits with the
 "lunasvg:" prefix.
 
+In commits with the "lunasvg:" and "plutovg:" prefixes, the includes of lunasvg.h and plutovg.h
+were changed to paths relative to the including file.
+
 In a commit with "lunasvg:" prefix, a fix was applied to allow compilation with Xcode 12.4.
 
 In a commit with the "lunasvg:" prefix, the loading of the image files that image elements refer to
 was replaced by a function supplied with the document. Without that function only images embedded
 in the document are loaded, so that a document can't choose which files are read.
+
+In a commit with the "lunasvg:" prefix, the loops that match the `:first-of-type` and
+`:last-of-type` selectors were corrected to match upstream commit
+021ab7e3a3410127fabd4025d4649ef1c10588cb, which follows the 3.5.0 release. The other change in
+that commit, to the specificity of selectors, was not taken. Without this change a document that
+uses either selector can make the parser loop forever.
 
 In a commit with the "plutovg:" prefix, we turned off the optimisations for
 the `juce_plutovg_font_face_cache_load_file` function under MSVC. Without this change an internal
