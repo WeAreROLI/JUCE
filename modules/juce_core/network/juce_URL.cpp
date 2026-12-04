@@ -159,26 +159,28 @@ URL::URL (File localFile)
     if (localFile == File())
         return;
 
-   #if JUCE_WINDOWS
-    bool isUncPath = localFile.getFullPathName().startsWith ("\\\\");
-   #endif
-
     while (! localFile.isRoot())
     {
         url = "/" + addEscapeChars (localFile.getFileName(), false) + url;
         localFile = localFile.getParentDirectory();
     }
 
-    url = addEscapeChars (localFile.getFileName(), false) + url;
-
    #if JUCE_WINDOWS
-    if (isUncPath)
+    if (const auto root = localFile.getFullPathName(); root.startsWith ("\\\\"))
     {
-        url = url.fromFirstOccurrenceOf ("/", false, false);
+        // The root of a UNC path holds both the server, which is the host of the URL, and the share
+        auto rootElements = StringArray::fromTokens (root.substring (2), "\\", "");
+
+        for (auto& element : rootElements)
+            element = addEscapeChars (element, false);
+
+        url = rootElements.joinIntoString ("/") + url;
     }
     else
    #endif
     {
+        url = addEscapeChars (localFile.getFileName(), false) + url;
+
         if (! url.startsWithChar (L'/'))
             url = "/" + url;
     }
@@ -1060,5 +1062,68 @@ std::unique_ptr<URL::DownloadTask> URL::downloadToFile (const File& targetLocati
                                         .withUsePost (usePostCommand);
     return downloadToFile (targetLocation, std::move (options));
 }
+
+
+//==============================================================================
+//==============================================================================
+#if JUCE_UNIT_TESTS
+
+struct URLTests final : public UnitTest
+{
+    URLTests()
+        : UnitTest ("URL", UnitTestCategories::networking)
+    {}
+
+    void runTest() override
+    {
+        const auto expectRoundTrip = [this] (const String& path, const String& expectedURL)
+        {
+            const File file (path);
+            const URL url (file);
+
+            expectEquals (url.toString (false), expectedURL);
+            expect (url.isLocalFile());
+            expect (url.getLocalFile() == file);
+        };
+
+        testCase ("Local files", [&]
+        {
+           #if JUCE_WINDOWS
+            const String root { "C:" };
+            const String rootURL { "file:///C%3A" };
+
+            expectRoundTrip (root, rootURL);
+           #else
+            const String root;
+            const String rootURL { "file://" };
+
+            expectRoundTrip ("/", rootURL + "/");
+           #endif
+
+            expectRoundTrip (root + "/folder/file.wav", rootURL + "/folder/file.wav");
+            expectRoundTrip (root + "/a folder/a#file.wav", rootURL + "/a%20folder/a%23file.wav");
+        });
+
+       #if JUCE_WINDOWS
+        testCase ("UNC paths", [&]
+        {
+            const String server { "\\\\server" };
+            const String share { server + "\\share" };
+            const String serverURL { "file://server" };
+            const String shareURL { serverURL + "/share" };
+
+            expectRoundTrip (server, serverURL);
+            expectRoundTrip (share, shareURL);
+            expectRoundTrip (share + "\\file.wav", shareURL + "/file.wav");
+            expectRoundTrip (share + "\\folder\\file.wav", shareURL + "/folder/file.wav");
+            expectRoundTrip (server + "\\a share\\a folder\\a#file.wav", serverURL + "/a%20share/a%20folder/a%23file.wav");
+        });
+       #endif
+    }
+};
+
+static URLTests urlTests;
+
+#endif
 
 } // namespace juce
